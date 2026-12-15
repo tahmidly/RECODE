@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant motion-reduce (html.motion-off &);
+
+@theme {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-ink: #ffffff;
+  --color-muted: rgb(255 255 255 / 0.6);
+  --color-line: rgb(255 255 255 / 0.1);
+  --color-ground: #070b09;
+  --color-panel: #0b100e;
+  --color-night: #03140a;
+  --color-green: #2ef58e;
+  --color-destructive: #ffb4a8;
+}
+
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-ground font-sans text-ink antialiased; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-green; }
+  button:not(:disabled), select { cursor: pointer; }
+  html.motion-off { scroll-behavior: auto; }
+  html.motion-off *, html.motion-off *::before { animation: none !important; }
+}
+
+#root .CodeMirror { height: 100%; font: 13px/1.6 var(--font-mono); color: #dfe7e3; background: transparent; }
+#root .CodeMirror-gutters { background: transparent; border: 0; }
+#root .CodeMirror-linenumber { color: rgb(255 255 255 / 0.35); }
+
+#root .CodeMirror-cursor { border-color: var(--color-green); }
+#root .CodeMirror-selected { background: rgb(46 245 142 / 0.18); }
+#root .CodeMirror-dialog { background: var(--color-panel); border-color: var(--color-line); }
+#root .cm-s-default .cm-tag, #root .cm-s-default .cm-keyword { color: #5ff0a8; }
+#root .cm-s-default .cm-attribute, #root .cm-s-default .cm-property { color: #9fd0ff; }
+#root .cm-s-default .cm-string, #root .cm-s-default .cm-string-2 { color: #ffcf8f; }
+#root .cm-s-default .cm-comment { color: rgb(255 255 255 / 0.45); }
+#root .cm-s-default .cm-qualifier, #root .cm-s-default .cm-builtin, #root .cm-s-default .cm-def, #root .cm-s-default .cm-meta { color: #d3b5ff; }
+#root .cm-s-default .cm-atom, #root .cm-s-default .cm-number, #root .cm-s-default .cm-variable-3 { color: #ffb38a; }
+#root .cm-s-default .cm-error { color: inherit; }
+
+/* The same light as behind the landing page's top bar */
+.glow { background: radial-gradient(60rem 22rem at 30% 0, rgb(12 66 38 / 0.75), transparent 70%), radial-gradient(40rem 16rem at 90% 0, rgb(10 48 30 / 0.6), transparent 70%), var(--color-ground); }
+.btn-green { color: var(--color-night); background: linear-gradient(#4dffa6, #2ef58e); border-color: transparent; box-shadow: inset 0 1px rgb(255 255 255 / 0.4), inset 0 -2px rgb(0 0 0 / 0.15); }
+select option { color: #fff; background: #0b100e; }
+
+/* Hover: the same as on the landing page */
+:is(a, button):is(.btn-green, .btn-line) { transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1), scale 0.15s, filter 0.25s, border-color 0.2s, color 0.2s, background-color 0.2s; }
+:is(a, button).btn-green { position: relative; overflow: hidden; }
+:is(a, button).btn-green::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.65) 50%, transparent 65%); translate: -110% 0; pointer-events: none; }
+:is(a, button):is(.btn-green, .btn-line):not(:disabled):active { scale: 0.97; }
+@media (hover: hover) {
+  :is(a, button).btn-green:hover { translate: 0 -2px; filter: brightness(1.06) drop-shadow(0 8px 18px rgb(46 245 142 / 0.4)); }
+  :is(a, button).btn-green:hover::after { translate: 110% 0; transition: translate 0.65s ease; }
+  .btn-line:not(:disabled):hover { translate: 0 -2px; color: var(--color-green); border-color: var(--color-green); background-color: rgb(46 245 142 / 0.1); }
+}
+@media (prefers-reduced-motion: reduce) { .btn-green, .btn-line { transition: none !important; translate: none !important; } .btn-green::after { display: none; } }

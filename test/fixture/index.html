@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Fixture</title><style>
+@layer base, utilities;
+@property --ring { syntax: "<length>"; inherits: false; initial-value: 0; }
+:root{--brand:#0b5fff;--ink:#222;--gap:24px}
+@layer base{*{box-sizing:border-box;margin:0;padding:0}a{color:inherit;text-decoration:none}}
+body{font:16px/1.5 Arial,sans-serif;color:var(--ink)}
+.css-x81kq2{display:flex;justify-content:space-between;padding:20px 40px;border-bottom:1px solid #ddd}
+.css-x81kq2 a{margin-left:16px}.css-x81kq2 a:hover{color:var(--brand)}
+.sc-9fj2k{padding:96px 40px;background:linear-gradient(90deg,#eef4ff,#fff)}
+h1{font-size:56px;line-height:1.1}.sc-9fj2k p{margin:16px 0 24px;max-width:52ch}
+.bt-77xk1{display:inline-block;padding:12px 20px;background:var(--brand);color:#fff;border-radius:6px;box-shadow:0 0 0 calc(2px + var(--ring)) #ccd}
+.bt-77xk1:hover{background:#0847c4}.undef{padding:20px;padding:var(--nope)}
+.g8k2j{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);padding:64px 40px}
+.g8k2j>div{padding:24px;border:1px solid #ddd;border-radius:8px}.g8k2j>div:hover h3{color:var(--brand)}
+.g8k2j>div::before{content:"";display:block;width:32px;height:4px;margin-bottom:12px;background:var(--brand)}
+footer{padding:32px 40px;background:var(--ink);color:#fff}
+@media(max-width:800px){.g8k2j{grid-template-columns:1fr 1fr}h1{font-size:40px}}
+@media(max-width:500px){:root{--gap:12px}.g8k2j{grid-template-columns:1fr}.css-x81kq2{padding:12px 16px}}
+</style></head><body><div id="__next"><div><div class="css-x81kq2"><b>Acme</b><div><a href="/a">Product</a><a href="/b">Pricing</a><a href="/c">Docs</a></div></div></div>
+<div class="sc-9fj2k"><h1>Build faster</h1><p>Plain words about a <em>simple</em> product, with a <a href="#more">link</a>.</p><a class="bt-77xk1" href="/start">Get started</a></div>
+<div class="g8k2j" id="more"><div><h3>One</h3><p>First card text.</p></div><div><h3>Two</h3><p>Second card text.</p></div><div><h3>Three</h3><p>Third card text.</p></div></div>
+<footer><p class="undef">Copyright Acme</p></footer></div><div style="display:none">tracking junk</div><script>document.title = "Fixture page"</script></body></html>

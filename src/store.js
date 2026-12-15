@@ -1,0 +1,84 @@
+// Who owns which design, what was downloaded and what was paid. One SQLite file, no server needed.
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { DAYS, FREE, GUEST, PAID, ADMIN } from './plans.js';
+
+const DAY = 864e5;
+
+export function openStore(file, now = Date.now) {
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS designs (id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT UNIQUE, created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS designs_owner ON designs (owner, created);
+    CREATE TABLE IF NOT EXISTS downloads (owner TEXT NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (owner, name));
+    CREATE TABLE IF NOT EXISTS payments (id TEXT PRIMARY KEY, owner TEXT NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, status TEXT NOT NULL,
+      bkash_id TEXT UNIQUE, trx_id TEXT, created INTEGER NOT NULL, starts INTEGER, ends INTEGER);
+    CREATE INDEX IF NOT EXISTS payments_owner ON payments (owner, status);
+    DELETE FROM designs WHERE name IS NULL;
+  `);
+  const one = (sql, ...a) => db.prepare(sql).get(...a), all = (sql, ...a) => db.prepare(sql).all(...a), run = (sql, ...a) => db.prepare(sql).run(...a);
+  const together = work => { db.exec('BEGIN IMMEDIATE'); try { const r = work(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
+
+  // The plan that counts right now: the most valuable one that is running.
+  const running = owner => one(`SELECT * FROM payments WHERE owner = ? AND status = 'paid' AND starts <= ? AND ends > ? ORDER BY amount DESC, starts LIMIT 1`, owner, now(), now());
+
+  function allowance(who) {
+    const paid = who.user && !who.admin ? running(who.id) : null;
+    const plan = who.admin ? ADMIN : paid ? PAID[paid.plan] : who.user ? FREE : GUEST;
+    const used = one('SELECT count(*) n FROM designs WHERE owner = ? AND created >= ?', who.id, paid ? paid.starts : 0).n;
+    const downloaded = all('SELECT name FROM downloads WHERE owner = ?', who.id).map(d => d.name);
+    return { plan, used, left: Math.max(0, plan.designs - used), downloaded, downloadsLeft: Math.max(0, plan.downloads - downloaded.length), ends: paid?.ends ?? null };
+  }
+
+  return {
+    allowance,
+    close: () => db.close(),
+    owner: name => one('SELECT owner FROM designs WHERE name = ?', name)?.owner ?? null,
+    names: owner => all('SELECT name FROM designs WHERE owner = ? AND name IS NOT NULL', owner).map(d => d.name),
+    busy: owner => !!one('SELECT 1 x FROM designs WHERE owner = ? AND name IS NULL', owner),
+
+    // A place is taken before the work starts, so two quick clicks cannot use one place twice.
+    reserve: who => together(() => {
+      if (allowance(who).left < 1) return null;
+      const id = randomUUID();
+      run('INSERT INTO designs (id, owner, created) VALUES (?, ?, ?)', id, who.id, now());
+      return id;
+    }),
+    finish: (id, name) => run('UPDATE designs SET name = ? WHERE id = ?', name, id),
+    release: id => run('DELETE FROM designs WHERE id = ? AND name IS NULL', id),
+
+    // Downloading the same design again is always fine.
+    download: (who, name) => together(() => {
+      const a = allowance(who);
+      if (a.downloaded.includes(name)) return true;
+      if (a.downloadsLeft < 1) return false;
+      run('INSERT INTO downloads (owner, name, created) VALUES (?, ?, ?)', who.id, name, now());
+      return true;
+    }),
+
+    // A guest who signs in keeps the design, as long as the account still has room for it.
+    adopt: (guest, who) => together(() => {
+      for (const d of all('SELECT id FROM designs WHERE owner = ?', guest)) if (allowance(who).left > 0) run('UPDATE designs SET owner = ?, created = ? WHERE id = ?', who.id, now(), d.id);
+    }),
+
+    newPayment(owner, plan) {
+      const id = randomUUID().replaceAll('-', '').slice(0, 20);
+      run(`INSERT INTO payments (id, owner, plan, amount, status, created) VALUES (?, ?, ?, ?, 'new', ?)`, id, owner, plan.id, plan.price, now());
+      return id;
+    },
+    sent: (id, bkashId) => run(`UPDATE payments SET bkash_id = ?, status = 'sent' WHERE id = ?`, bkashId, id),
+    payment: bkashId => one('SELECT * FROM payments WHERE bkash_id = ?', bkashId),
+    unclear: owner => all(`SELECT * FROM payments WHERE owner = ? AND status = 'checking'`, owner),
+    mark: (id, status) => run(`UPDATE payments SET status = ? WHERE id = ? AND status <> 'paid'`, status, id),
+    paid: (id, trxId) => together(() => {
+      const p = one('SELECT * FROM payments WHERE id = ?', id);
+      if (p.status === 'paid') return;
+      const current = running(p.owner);
+      // A bigger plan starts now. The same or a smaller one starts when the last one ends, so no paid day is lost.
+      const starts = current && p.amount <= current.amount ? one(`SELECT max(ends) e FROM payments WHERE owner = ? AND status = 'paid'`, p.owner).e : now();
+      run(`UPDATE payments SET status = 'paid', trx_id = ?, starts = ?, ends = ? WHERE id = ?`, trxId, starts, starts + DAYS * DAY, id);
+    }),
+    payments: owner => all(`SELECT plan, amount, status, trx_id AS trx, created, starts, ends FROM payments WHERE owner = ? AND status IN ('paid', 'checking') ORDER BY created DESC LIMIT 50`, owner),
+  };
+}

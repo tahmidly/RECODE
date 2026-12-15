@@ -1,0 +1,21 @@
+{
+  "name": "recode",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Paste a URL, get clean editable HTML and CSS",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "convert": "node cli.js",
+    "test": "node test/run.js",
+    "start:local": "node --disable-warning=ExperimentalWarning server.js --local",
+    "test:accounts": "node test/accounts.mjs"
+  },
+  "dependencies": {
+    "@clerk/backend": "^3.39.0",
+    "fflate": "^0.8.4",
+    "pixelmatch": "^8.0.0",
+    "playwright-core": "^1.66.0",
+    "pngjs": "^7.0.0"
+  }
+}
