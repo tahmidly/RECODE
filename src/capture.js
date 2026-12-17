@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core';
+import { cleanEnv } from './build.js';
 import { collectPage, collectComputed } from './collect.js';
 import { scrollShots } from './scrollcheck.js';
 import { captureScroll, captureFade, captureReducedMotion } from './scroll.js';
@@ -9,7 +10,8 @@ const HEIGHTS = { 1920: 1080, 1440: 900, 768: 1024, 390: 844 };
 const MAX_HEIGHT = 15000;
 const PICTURED = ['iframe', 'canvas', 'video', 'object', 'embed'];
 
-export const launch = () => chromium.launch({ channel: 'chrome', headless: true });
+// CHROME=light uses Playwright's small Chrome without a window, made for servers. Otherwise the installed Chrome is used.
+export const launch = () => chromium.launch({ ...(process.env.CHROME === 'light' ? {} : { channel: 'chrome' }), headless: true, env: cleanEnv(), args: ['--disable-dev-shm-usage'] });
 
 export async function setWidth(page, width) {
   await page.setViewportSize({ width, height: HEIGHTS[width] });
@@ -86,17 +88,17 @@ async function pictureOf(page, id) {
   } catch { return null; } finally { await alone.evaluate(e => e.remove()); }
 }
 
-export async function capture(browser, url, log) {
+export async function capture(browser, url, log, show = () => {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true, serviceWorkers: 'block' });
   try {
-    return await run(context, url, log);
+    return await run(context, url, log, show);
   } catch (e) {
     await context.close();
     throw e;
   }
 }
 
-async function run(context, url, log) {
+async function run(context, url, log, show) {
   const page = await context.newPage();
   const files = new Map(), pending = [];
   page.on('response', r => {
@@ -113,6 +115,7 @@ async function run(context, url, log) {
   await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
 
   log('Scrolling to load images and fonts');
+  await page.screenshot({ type: 'jpeg', quality: 70, timeout: 5000 }).then(p => show(p, 'The page as it opens', 1440), () => {});
   await scrollThrough(page);
   await page.waitForTimeout(600);
   // Wait for an intro or loading screen to leave: it covers the page and usually locks scrolling.
@@ -150,7 +153,7 @@ async function run(context, url, log) {
     for (const n of Object.values(nodes)) if (PICTURED.includes(n.tag) && n.box[0] >= 2 && n.box[1] >= 2 && !data.snapshots[n.id]) data.snapshots[n.id] = await pictureOf(page, n.id);
   };
   log('Taking the original screenshot at 1440px');
-  data.shots[1440] = await shoot(page, 1440);
+  data.shots[1440] = await shoot(page, 1440); show(data.shots[1440], 'Original on a desktop', 1440);
   data.computed[1440] = await page.evaluate(collectComputed);
   await pictures(data.nodes);
 
@@ -168,7 +171,7 @@ async function run(context, url, log) {
     await scrollThrough(page);
     await page.waitForTimeout(500);
     await readWidth(page, data, w);
-    data.shots[w] = await shoot(page, w);
+    data.shots[w] = await shoot(page, w); show(data.shots[w], `Original at ${w}px`, w);
     data.computed[w] = await page.evaluate(collectComputed);
     await pictures(data.widths[w].nodes);
   }

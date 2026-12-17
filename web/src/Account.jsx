@@ -1,12 +1,30 @@
-import { useEffect, useState } from 'react';
-import { Check, Download, LoaderCircle, LogOut } from 'lucide-react';
-import { api, getProjects, host } from '@/lib/api';
-import { getConfig, getMe, signOut } from '@/lib/account';
+import { useEffect, useRef, useState } from 'react';
+import { Check, CreditCard, LayoutGrid, LoaderCircle, LogOut, Plus, Receipt, User } from 'lucide-react';
+import { api, getProjects } from '@/lib/api';
+import { getConfig, getMe, leftText, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
 import Brand from './Brand.jsx';
-import { AccountMenu, Avatar, button, Gate } from './ui.jsx';
+import { AccountMenu, Avatar, box, button, day, Gate, Waiting } from './ui.jsx';
+import Build from './Build.jsx';
+import { PayWindow, Sales } from './Pay.jsx';
+import Designs, { worthShowing } from './Designs.jsx';
 
-const PLANS = [['starter', 'Starter', 99, 5], ['plus', 'Plus', 299, 10], ['pro', 'Pro', 1000, 30]];
+// The dashboard. Each section has its own address: /account, /account/designs, /account/plans and so on.
+const SECTIONS = [
+  ['', 'Build', Plus],
+  ['designs', 'Designs', LayoutGrid],
+  ['plans', 'Plan', CreditCard],
+  ['sales', 'Payments', Receipt], // only the owner
+  ['profile', 'Account', User],
+];
+const MOVED = { websites: '', payments: 'plans' }; // addresses of earlier versions
+// id, name, price in taka, designs, downloads, whole websites
+const PLANS = [
+  ['free', 'Free', 0, '3 in total', '1 in total', false],
+  ['starter', 'Starter', 99, '5', 'All', false],
+  ['plus', 'Plus', 299, '20', 'All', false],
+  ['pro', 'Premium', 999, 'Unlimited', 'All', true],
+];
 const PLAN_NAME = Object.fromEntries(PLANS.map(([id, name]) => [id, name]));
 const PAYMENT = {
   paid: 'Payment received. Your plan is ready.',
@@ -14,129 +32,188 @@ const PAYMENT = {
   cancelled: 'You cancelled the payment. Nothing was charged.',
   failed: 'The payment did not go through. You can try again.',
 };
-const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const card = 'rounded-3xl border border-line bg-panel p-6 sm:p-7';
 
-function Meter({ label, used, limit }) {
-  return (
-    <div>
-      <div className="flex items-baseline justify-between text-sm"><span className="text-muted">{label}</span><span className="font-medium tabular-nums">{limit === null ? `${used} used, no limit` : `${used} of ${limit}`}</span></div>
-      {limit !== null && <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-green" style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} /></div>}
-    </div>
-  );
+function readPlace() {
+  const query = new URLSearchParams(location.search), id = location.pathname.split('/')[2] || '';
+  // Landing page links (/account?plan=plus) and older #plans links open the plans
+  if (!id && (query.get('plan') || location.hash === '#plans')) return 'plans';
+  return MOVED[id] ?? (SECTIONS.some(([s]) => s === id) ? id : '');
+}
+const address = id => `/account${id ? `/${id}` : ''}`;
+
+function Go({ to, go, className, children, ...rest }) {
+  if (to[0] === '/') return <a href={to} className={className}>{children}</a>; // leaves the dashboard
+  return <a href={address(to)} className={className} {...rest} onClick={e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go(to); }}>{children}</a>;
 }
 
-function Plans({ me, chosen }) {
-  const [busy, setBusy] = useState(''), [error, setError] = useState('');
+function Plans({ me, chosen, payments, reload }) {
+  const [busy, setBusy] = useState(''), [error, setError] = useState(''), [paying, setPaying] = useState(null), review = me.payments?.find(p => p.status === 'review');
   async function buy(id) {
+    if (me.payTo) { const [, name, price] = PLANS.find(p => p[0] === id); return setPaying({ id, name, price }); }
     setBusy(id); setError('');
     try { location.href = (await (await api(`/api/pay/${id}`, { method: 'POST' })).json()).url; } catch (e) { setError(e.message); setBusy(''); }
   }
+  const cell = 'flex justify-between gap-4 md:block', label = 'text-muted md:sr-only';
   return (
-    <section id="plans" aria-labelledby="plans-title" className="scroll-mt-6">
-      <h2 id="plans-title" className="text-xl font-semibold tracking-tight">Plans</h2>
-      <p className="mt-1.5 text-sm text-muted">Each payment covers 30 days. Nothing renews by itself.</p>
-      {error && <p role="alert" className="mt-4 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
-      <div className="mt-5 grid gap-4 md:grid-cols-3">
-        {PLANS.map(([id, name, price, designs]) => {
-          const current = me.plan === id, picked = chosen ? chosen === id : id === 'plus';
+    <>
+      {error && <p role="alert" className="mb-5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+      {paying && <PayWindow plan={paying} number={me.payTo} onClose={() => setPaying(null)} onSent={async () => { await reload(); setPaying(null); scrollTo({ top: 0, behavior: 'instant' }); }} />}
+      {review && <p role="status" className="mb-8 rounded-xl border border-green/40 bg-green/8 px-5 py-4">We are checking your payment of ৳{review.amount}, transaction {review.trx}. {PLAN_NAME[review.plan]} opens when it is confirmed.</p>}
+      {me.designs !== null && (
+        <div className="mb-10 max-w-md">
+          <p className="text-lg">You have used {me.used} of {me.designs} designs.</p>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-green" style={{ width: `${Math.min(100, (me.used / me.designs) * 100)}%` }} /></div>
+          {me.ends && <p className="mt-3 text-sm text-muted">{me.planName} ends on {day(me.ends)}. It does not renew by itself.</p>}
+        </div>
+      )}
+      <div role="table" aria-label="Plans" className={cn(box, 'overflow-hidden text-sm')}>
+        <div role="row" className="grid grid-cols-[1.3fr_1fr_1fr_1.1fr_1fr_13rem] gap-4 border-b border-line px-6 py-3.5 text-muted max-md:hidden">
+          {['Plan', 'Designs', 'Downloads', 'Whole websites', '30 days'].map(t => <span role="columnheader" key={t}>{t}</span>)}<span role="columnheader" className="sr-only">Pay</span>
+        </div>
+        {PLANS.map(([id, name, price, designs, downloads, sites]) => {
+          const mine = me.plan === id, main = id === 'pro';
           return (
-            <div key={id} className={cn(card, 'flex flex-col', picked && 'border-green/60')}>
-              <div className="flex h-6 items-center justify-between"><h3 className="font-medium">{name}</h3>{current && <span className="rounded-full bg-green/15 px-2.5 py-1 text-xs text-green">Your plan</span>}</div>
-              <p className="mt-4 flex items-end gap-1.5"><span className="text-4xl font-medium tracking-tight">৳{price}</span><span className="pb-1 text-sm text-muted">/ 30 days</span></p>
-              <ul className="mt-5 mb-7 space-y-2.5 text-sm">
-                {[`${designs} designs`, 'Download every design', 'HTML and CSS unlocked'].map(t => <li key={t} className="flex items-center gap-2.5"><Check className="size-4 text-green" aria-hidden="true" />{t}</li>)}
-              </ul>
-              <button onClick={() => buy(id)} disabled={!!busy} className={cn('mt-auto flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-medium disabled:opacity-60', picked ? 'btn-green' : 'btn-line border border-line bg-white/5')}>
-                {busy === id && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{current ? 'Add 30 more days' : 'Pay with bKash'}
-              </button>
+            <div role="row" key={id} className={cn('grid items-center gap-4 border-b border-line px-5 py-5 last:border-b-0 md:grid-cols-[1.3fr_1fr_1fr_1.1fr_1fr_13rem] md:px-6', (main || chosen === id) && 'bg-green/6')}>
+              <div role="cell" className="flex items-baseline gap-2.5"><span className="text-base font-medium">{name}</span>{mine ? <span className="text-green">Your plan</span> : chosen === id && <span className="text-green">Chosen</span>}</div>
+              <div role="cell" className={cell}><span className={label}>Designs</span><span>{designs}</span></div>
+              <div role="cell" className={cell}><span className={label}>Downloads</span><span>{downloads}</span></div>
+              <div role="cell" className={cell}><span className={label}>Whole websites</span><span>{sites ? <span className="inline-flex items-center gap-2"><Check className="size-4 text-green" aria-hidden="true" />Up to 50 pages</span> : <span className="text-white/45">No</span>}</span></div>
+              <div role="cell" className={cell}><span className={label}>30 days</span><span className="text-lg font-medium tabular-nums">৳{price}</span></div>
+              <div role="cell">{price > 0 && (
+                <button onClick={() => buy(id)} disabled={!!busy || !payments || !!review} className={cn('flex h-11 w-full items-center justify-center gap-2 rounded-xl font-medium disabled:opacity-50', main ? 'btn-green' : 'btn-line border border-line bg-white/5')}>
+                  {busy === id && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{!payments ? 'Opens soon' : mine ? 'Add 30 more days' : `Pay ৳${price} with bKash`}
+                </button>
+              )}</div>
             </div>
           );
         })}
       </div>
-    </section>
+      {!payments && me.plan === 'admin' && <p role="status" className="mt-4 text-sm text-muted">You own RECODE, so everything is open for you. Customers can pay once BKASH_NUMBER is in the .env file.</p>}
+      {me.payments?.length > 0 && (
+        <section aria-labelledby="payments" className="mt-12">
+          <h2 id="payments" className="mb-2 font-medium">Payments</h2>
+          <ul className="divide-y divide-line">
+            {me.payments.map(p => (
+              <li key={p.created} className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 py-4 text-sm sm:grid-cols-[1fr_1.6fr_1fr_auto]">
+                <span className="font-medium">{PLAN_NAME[p.plan]}</span>
+                <span className="text-muted max-sm:order-3 max-sm:col-span-2">{p.status === 'paid' ? `${day(p.starts)} to ${day(p.ends)}` : p.status === 'review' ? 'Being checked' : p.status === 'rejected' ? 'Not found in bKash. Check the transaction ID and submit it again.' : 'bKash is confirming it'}</span>
+                <span className="truncate text-muted max-sm:order-4 max-sm:col-span-2">{p.trx && `bKash ${p.trx}`}</span>
+                <span className="font-medium tabular-nums">৳{p.amount}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
 
+function Profile({ me, local, go }) {
+  const row = 'flex flex-wrap items-center justify-between gap-4 py-5';
+  return (
+    <div className="max-w-2xl">
+      <div className="flex items-center gap-5 pb-7"><Avatar user={me.user} className="size-20 text-xl" /><div className="min-w-0"><p className="truncate text-xl font-medium tracking-tight">{me.user.name}</p><p className="truncate text-muted">{me.user.email}</p></div></div>
+      <div className="divide-y divide-line border-y border-line">
+        <div className={row}><div><p className="font-medium">{me.planName} plan</p><p className="mt-0.5 text-sm text-muted">{me.ends ? `Until ${day(me.ends)}` : leftText(me)}</p></div><button onClick={() => go('plans')} className={button}>See plans</button></div>
+        {!local && <div className={row}><div><p className="font-medium">Google sign-in</p><p className="mt-0.5 text-sm text-muted">Your name and picture come from Google.</p></div><button onClick={() => signOut()} className={button}><LogOut aria-hidden="true" />Sign out</button></div>}
+      </div>
+    </div>
+  );
+}
+
+const HEAD = { '': 'New build', designs: 'Designs', plans: 'Plan', sales: 'Payments', profile: 'Account' };
+
 export default function Account() {
-  const query = new URLSearchParams(location.search), chosen = query.get('plan'), payment = PAYMENT[query.get('payment')];
-  const [me, setMe] = useState(null), [projects, setProjects] = useState(null), [local, setLocal] = useState(false), [error, setError] = useState(''), [gate, setGate] = useState(null);
+  const [query] = useState(() => new URLSearchParams(location.search)), chosen = query.get('plan'), payment = PAYMENT[query.get('payment')];
+  const [place, setPlace] = useState(readPlace), [notice, setNotice] = useState(!!payment), title = useRef(null);
+  const [me, setMe] = useState(null), [projects, setProjects] = useState(null), [sites, setSites] = useState(null), [config, setConfig] = useState({}), [error, setError] = useState(''), [gate, setGate] = useState(null);
   useEffect(() => {
     (async () => {
       const m = await getMe(true);
       if (!m.user) { location.replace(`/sign-in?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`); return; }
-      setMe(m); setLocal((await getConfig()).local); setProjects(await getProjects());
+      setConfig(await getConfig()); setMe(m); await reload();
     })().catch(e => setError(e.message));
   }, []);
-  const loaded = !!me;
-  useEffect(() => { if (loaded && (chosen || location.hash === '#plans')) document.getElementById('plans')?.scrollIntoView({ block: 'start' }); }, [loaded, chosen]);
+  const readSites = async () => (await api('/api/sites')).json();
+  async function reload() { const [m, list, all] = await Promise.all([getMe(true), getProjects(), readSites()]); setMe(m); setProjects(list); setSites(all); return all; }
+  // Coming back to this tab shows what another tab started or finished.
+  useEffect(() => { const back = () => { if (!document.hidden) reload().catch(() => {}); }; document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // While a website is being built, its progress is read again every few seconds.
+  const pages = projects?.filter(p => !p.inSite), shown = sites?.filter(worthShowing), total = (pages?.length || 0) + (shown?.length || 0);
+  const owner = me?.plan === 'admin', sections = SECTIONS.filter(([id]) => id !== 'sales' || owner);
+  useEffect(() => { if (me?.user && place === 'sales' && !owner) go(''); }, [me, place]); // eslint-disable-line react-hooks/exhaustive-deps
+  const building = !!me?.job || !!sites?.some(s => s.pages.some(p => p.status === 'waiting' || p.status === 'building'));
+  useEffect(() => { if (!building) return; const t = setInterval(() => readSites().then(setSites).catch(() => {}), 1500); return () => clearInterval(t); }, [building]);
+  const built = sites?.reduce((n, s) => n + s.pages.filter(p => p.name).length, 0);
+  useEffect(() => { if (projects) getProjects().then(setProjects).catch(() => {}); }, [built]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const back = () => setPlace(readPlace()); addEventListener('popstate', back); return () => removeEventListener('popstate', back); }, []);
+  useEffect(() => { document.title = `${SECTIONS.find(([id]) => id === place)[1]} | RECODE`; }, [place]);
 
+  function go(id) {
+    if (id !== place || location.search) history.pushState(null, '', address(id));
+    setPlace(id); setNotice(false); scrollTo({ top: 0, behavior: 'instant' });
+    requestAnimationFrame(() => title.current?.focus({ preventScroll: true }));
+  }
   function download(p) {
     if (me.downloadsLeft === 0 && !me.downloaded.includes(p.name)) return setGate({ reason: 'upgrade', text: 'You have used your free download. Pick a plan to download every design.' });
     location.href = `/api/zip/${p.name}`; setTimeout(() => getMe(true).then(setMe).catch(() => {}), 1500);
   }
 
+  function downloadSite(s) {
+    if (me.downloadsLeft !== null && s.pages.some(p => p.name && !me.downloaded.includes(p.name))) return setGate({ reason: 'upgrade', premium: true, text: 'Downloading a whole website is part of Premium.' });
+    location.href = `/api/site/${s.id}/zip`;
+  }
+
   return (
-    <div className="glow min-h-screen">
-      <header className="flex h-20 items-center justify-between gap-4 border-b border-line px-5">
-        <Brand /><div className="flex items-center gap-3"><a href="/studio" className={button}>Open studio</a><AccountMenu me={me} local={local} /></div>
-      </header>
-      <main className="mx-auto max-w-5xl space-y-12 px-5 py-10 sm:py-14">
-        {error && <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
-        {!me && !error && <p role="status" className="flex items-center gap-3 text-muted"><LoaderCircle className="size-5 animate-spin" aria-hidden="true" />Loading your account</p>}
+    <div className="glow min-h-screen lg:grid lg:grid-cols-[248px_1fr]">
+      <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-ground/60 p-4 lg:flex">
+        <div className="flex h-14 items-center px-2"><Brand /></div>
+        <nav aria-label="Dashboard" className="mt-5 space-y-1">
+          {sections.map(([id, name, Icon]) => (
+            <Go key={id} to={id} go={go} aria-current={place === id ? 'page' : undefined} className={cn('flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors', place === id ? 'bg-green/12 text-green' : 'text-muted hover:bg-white/5 hover:text-ink')}>
+              <Icon className="size-4.5" aria-hidden="true" />{name}{id === 'designs' && total > 0 && <span className="ml-auto text-xs tabular-nums">{total}</span>}{id === 'sales' && me?.toCheck > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-green px-1.5 text-xs text-night tabular-nums">{me.toCheck}</span>}{id === '' && building && <LoaderCircle className="ml-auto size-4 animate-spin text-green" aria-label="Building" />}
+            </Go>
+          ))}
+        </nav>
         {me?.user && (
-          <>
-            {payment && <p role="status" className={cn('rounded-xl border px-4 py-3 text-sm', query.get('payment') === 'paid' ? 'border-green/40 bg-green/10' : 'border-line bg-white/5')}>{payment}</p>}
-            <section aria-label="Profile" className="grid gap-4 md:grid-cols-[1fr_1.2fr]">
-              <div className={cn(card, 'flex flex-wrap items-center gap-5')}>
-                <Avatar user={me.user} className="size-18 text-xl" />
-                <div className="min-w-0 flex-1"><h1 className="truncate text-2xl font-semibold tracking-tight">{me.user.name}</h1><p className="truncate text-sm text-muted">{me.user.email}</p></div>
-                {!local && <button onClick={() => signOut()} className={cn(button, 'w-full justify-center')}><LogOut aria-hidden="true" />Sign out</button>}
-              </div>
-              <div className={card}>
-                <div className="flex items-center justify-between gap-3"><h2 className="font-medium">{me.planName} plan</h2>{me.ends && <span className="text-sm text-muted">Until {day(me.ends)}</span>}</div>
-                <div className="mt-6 space-y-6">
-                  <Meter label={me.ends ? 'Designs in this period' : 'Designs'} used={me.used} limit={me.designs} />
-                  <Meter label="Designs downloaded" used={me.downloaded.length} limit={me.downloads} />
-                </div>
-              </div>
-            </section>
-
-            <Plans me={me} chosen={PLAN_NAME[chosen] ? chosen : null} />
-
-            <section aria-labelledby="designs-title">
-              <h2 id="designs-title" className="text-xl font-semibold tracking-tight">My designs</h2>
-              {projects?.length === 0 && <p className="mt-3 text-sm text-muted">Nothing here yet. <a href="/studio" className="text-green underline underline-offset-4">Convert your first page</a></p>}
-              {projects?.length > 0 && (
-                <ul className="mt-5 divide-y divide-line rounded-3xl border border-line bg-panel">
-                  {projects.map(p => (
-                    <li key={p.name} className="flex items-center gap-4 px-5 py-4">
-                      <div className="min-w-0 flex-1"><p className="truncate font-medium">{p.title || p.name}</p><p className="truncate text-sm text-muted">{host(p.url)} · {day(p.checked)}</p></div>
-                      <a href={`/studio#${p.name}`} className={button}>Open</a>
-                      <button onClick={() => download(p)} aria-label={`Download ${p.name}`} title="Download ZIP" className={cn(button, 'w-10 justify-center px-0')}><Download aria-hidden="true" /></button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {me.payments?.length > 0 && (
-              <section aria-labelledby="payments-title">
-                <h2 id="payments-title" className="text-xl font-semibold tracking-tight">Payments</h2>
-                <ul className="mt-5 divide-y divide-line rounded-3xl border border-line bg-panel">
-                  {me.payments.map(p => (
-                    <li key={p.created} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-4 text-sm">
-                      <span className="font-medium">{PLAN_NAME[p.plan]} · ৳{p.amount}</span>
-                      <span className="text-muted">{p.status === 'paid' ? `${day(p.starts)} to ${day(p.ends)} · bKash ${p.trx}` : 'Being confirmed by bKash'}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </>
+          <div className="mt-auto flex items-center gap-3 border-t border-line px-2 pt-4">
+            <Avatar user={me.user} className="size-9" />
+            <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{me.user.name}</p><p className="truncate text-xs text-muted">{me.planName} plan</p></div>
+            {!config.local && <button onClick={() => signOut()} aria-label="Sign out" title="Sign out" className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-green"><LogOut className="size-4" aria-hidden="true" /></button>}
+          </div>
         )}
-      </main>
-      <Gate gate={gate} next="/account" onClose={() => setGate(null)} />
+      </aside>
+
+      <div className="min-w-0">
+        <header className="flex h-18 items-center justify-between gap-4 border-b border-line px-5 lg:hidden"><Brand /><AccountMenu me={me} local={config.local} /></header>
+        <main className="mx-auto max-w-6xl px-5 pt-8 pb-28 sm:px-8 lg:px-10 lg:pt-10 lg:pb-14">
+          {error && <p role="alert" className="mb-6 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+          {!me && !error && <Waiting text="Loading your account" />}
+          {me?.user && (
+            <>
+              {notice && <p role="status" className={cn('mb-6 rounded-xl border px-4 py-3 text-sm', query.get('payment') === 'paid' ? 'border-green/40 bg-green/10' : 'border-line bg-white/5')}>{payment}</p>}
+              <div className="mb-8 flex items-baseline justify-between gap-4">
+                <h1 ref={title} tabIndex={-1} className="text-3xl font-medium tracking-tight outline-none">{HEAD[place]}</h1>
+                {place === '' && me.left !== null && <button onClick={() => go('plans')} className="text-sm text-muted hover:text-green">{leftText(me)}</button>}
+              </div>
+              {(place === '' || place === 'designs') && (!projects || !sites) ? <Waiting text="Loading your designs" /> : <>
+                {place === '' && <Build me={me} sites={sites} projects={projects} reload={reload} download={download} downloadSite={downloadSite} setGate={setGate} go={go} />}
+                {place === 'designs' && <Designs me={me} projects={projects} sites={shown} reload={reload} setGate={setGate} download={download} downloadSite={downloadSite} build={() => go('')} />}
+                {place === 'plans' && <Plans me={me} chosen={PLAN_NAME[chosen] ? chosen : null} payments={config.payments} reload={reload} />}
+                {place === 'sales' && owner && <Sales names={PLAN_NAME} onChange={reload} />}
+                {place === 'profile' && <Profile me={me} local={config.local} go={go} />}
+              </>}
+            </>
+          )}
+        </main>
+      </div>
+
+      <nav aria-label="Dashboard" className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {sections.map(([id, name, Icon]) => (
+          <Go key={id} to={id} go={go} aria-current={place === id ? 'page' : undefined} className={cn('flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium', place === id ? 'text-green' : 'text-muted')}><Icon className="size-5" aria-hidden="true" />{name}</Go>
+        ))}
+      </nav>
+      <Gate gate={gate} next="/account" onClose={() => { setGate(null); sessionStorage.removeItem('recode-site'); sessionStorage.removeItem('recode-url'); }} />
     </div>
   );
 }

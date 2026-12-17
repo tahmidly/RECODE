@@ -34,16 +34,15 @@ async function openSite(browser, read) {
   return { page, load, close: () => context.close() };
 }
 
-// One browser tab per screen width, so all widths are checked at the same time.
-const openSites = async (browser, read) => Object.fromEntries(await Promise.all(WIDTHS.map(async w => [w, await openSite(browser, read)])));
-
-async function score(sites, shots) {
-  const list = await Promise.all(WIDTHS.filter(w => shots[w]).map(async w => { // older projects were not measured at every width
-    await sites[w].load(w);
-    const shot = await shoot(sites[w].page, w);
-    return [w, { ...await compareAside(shots[w], shot), shot }];
-  }));
-  return Object.fromEntries(list);
+// One tab for all widths, one after the other: four tabs at once need four times the memory.
+async function score(site, shots) {
+  const result = {};
+  for (const w of WIDTHS.filter(w => shots[w])) { // older projects were not measured at every width
+    await site.load(w);
+    const shot = await shoot(site.page, w);
+    result[w] = { ...await compareAside(shots[w], shot), shot };
+  }
+  return result;
 }
 // Makes the same scroll moves on the rebuilt page and compares every stop.
 async function scoreScroll(site, originals) {
@@ -63,35 +62,41 @@ async function freeFolder(url) {
   for (let i = 1; ; i++) { const name = i === 1 ? stem : `${stem}-${i}`; try { await fs.mkdir(path.join(OUTPUT, name)); return name; } catch (e) { if (e.code !== 'EEXIST') throw e; } }
 }
 
-export async function convert(url, log = () => {}) {
+// show(picture, label, width) gets a picture of the page whenever there is a new one.
+export async function convert(url, log = () => {}, show = () => {}, signal = null) {
   const started = Date.now(), browser = await launch();
   let data;
+  // Cancelling closes Chrome, which ends whatever step is running.
+  const stop = () => browser.close().catch(() => {});
+  signal?.addEventListener('abort', stop, { once: true });
   try {
-    data = await capture(browser, url, log);
+    signal?.throwIfAborted();
+    data = await capture(browser, url, log, show);
     const model = await prepare(data, log);
+    await data.close(); // the original is not needed any more
     const helper = await (await browser.newContext()).newPage();
     let out;
-    const sites = await openSites(browser, f => (f === 'index.html' ? out.html : f === 'css/style.css' ? out.css : f === 'js/main.js' ? out.js : model.assets.get(f.replace(/^assets\//, ''))?.body ?? null));
+    const site = await openSite(browser, f => (f === 'index.html' ? out.html : f === 'css/style.css' ? out.css : f === 'js/main.js' ? out.js : model.assets.get(f.replace(/^assets\//, ''))?.body ?? null));
     const build = async () => { out = await render(model, helper, { debug: true }); };
 
     log('Writing HTML and CSS');
     await build();
     log('Removing CSS that has no effect');
-    const removed = await tidyStyles(sites, model);
+    const removed = await tidyStyles(site, model);
     await build();
     log(`Removed ${removed} unneeded declarations`);
 
     log('Comparing with the original');
-    let best = await score(sites, data.shots);
+    let best = await score(site, data.shots); show(best[1440].shot, 'Rebuilt page', 1440);
     log(`Match: ${summary(best)}`);
     let only = WIDTHS;
     for (let pass = 1; pass <= 3 && total(best) > 0; pass++) {
       const before = new Map(Object.values(model.nodes).map(n => [n.id, structuredClone(n.entries)]));
-      const fixes = await repair(sites, model, only);
+      const fixes = await repair(site, model, only);
       if (!fixes) break;
       log(`Repair pass ${pass}: ${fixes} corrections`);
       await build();
-      const next = await score(sites, data.shots);
+      const next = await score(site, data.shots);
       const better = WIDTHS.filter(w => next[w].badPixels < best[w].badPixels);
       if (better.length < WIDTHS.length && WIDTHS.some(w => next[w].badPixels > best[w].badPixels * 1.02 + 50)) {
         for (const [id, e] of before) model.nodes[id].entries = e;
@@ -100,7 +105,7 @@ export async function convert(url, log = () => {}) {
         log('No further improvement, keeping the previous version');
         break;
       }
-      const gain = total(best) - total(next); best = next;
+      const gain = total(best) - total(next); best = next; show(best[1440].shot, 'Rebuilt page', 1440);
       log(`Match: ${summary(best)}`);
       if (gain < total(best) * 0.02) break; // more passes would only cost time
     }
@@ -108,7 +113,8 @@ export async function convert(url, log = () => {}) {
     log('Saving files');
     out = await render(model, helper);
     log('Comparing while scrolling');
-    const scroll = await scoreScroll(sites[1440], data.scrollShots);
+    const scroll = await scoreScroll(site, data.scrollShots);
+    signal?.throwIfAborted(); // from here on the result is saved
     const name = await freeFolder(url), dir = path.join(OUTPUT, name);
     await fs.mkdir(path.join(dir, 'css'), { recursive: true });
     await fs.writeFile(path.join(dir, 'index.html'), out.html);
@@ -123,6 +129,7 @@ export async function convert(url, log = () => {}) {
     const meta = await writeReport(dir, { name, url: data.url, title: model.title, seconds: Math.round((Date.now() - started) / 1000) }, best, data.shots, scroll);
     return meta;
   } finally {
+    signal?.removeEventListener('abort', stop);
     await browser.close();
   }
 }
@@ -133,9 +140,9 @@ export async function recheck(name) {
   try {
     const shots = {};
     for (const w of WIDTHS) shots[w] = await fs.readFile(path.join(dir, 'report', `original-${w}.png`)).catch(() => null);
-    const sites = await openSites(browser, f => fs.readFile(path.join(dir, path.normalize('/' + f))).catch(() => null));
+    const site = await openSite(browser, f => fs.readFile(path.join(dir, path.normalize('/' + f))).catch(() => null));
     const old = JSON.parse(await fs.readFile(path.join(dir, 'report', 'result.json'), 'utf8'));
     const stops = await Promise.all((old.scroll?.stops || []).map(async (s, i) => ({ label: s.label, y: s.y[0], shot: await fs.readFile(path.join(dir, 'report', `scroll-${i + 1}-original.png`)) })));
-    return await writeReport(dir, old, await score(sites, shots), null, await scoreScroll(sites[1440], stops));
+    return await writeReport(dir, old, await score(site, shots), null, await scoreScroll(site, stops));
   } finally { await browser.close(); }
 }

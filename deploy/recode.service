@@ -1,0 +1,33 @@
+# /etc/systemd/system/recode.service
+[Unit]
+Description=RECODE
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=recode
+WorkingDirectory=/opt/recode
+Environment=CHROME=light
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/recode/browsers
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
+Restart=on-failure
+
+# The most RECODE may use, Chrome included. Your other projects keep the rest.
+MemoryHigh=1500M
+MemoryMax=2G
+MemorySwapMax=1G
+CPUQuota=150%
+CPUWeight=40
+IOWeight=40
+# If a build needs more, only that build ends. The website keeps running.
+OOMPolicy=continue
+
+# RECODE opens pages made by strangers, so it can only write to its own folders.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/recode/data /opt/recode/output
+
+[Install]
+WantedBy=multi-user.target

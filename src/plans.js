@@ -3,8 +3,9 @@ export const GUEST = { id: 'guest', name: 'Guest', designs: 1, downloads: 0, css
 export const FREE = { id: 'free', name: 'Free', designs: 3, downloads: 1, css: true };
 export const PAID = {
   starter: { id: 'starter', name: 'Starter', price: 99, designs: 5, downloads: Infinity, css: true },
-  plus: { id: 'plus', name: 'Plus', price: 299, designs: 10, downloads: Infinity, css: true },
-  pro: { id: 'pro', name: 'Pro', price: 1000, designs: 30, downloads: Infinity, css: true },
+  plus: { id: 'plus', name: 'Plus', price: 299, designs: 20, downloads: Infinity, css: true },
+  pro: { id: 'pro', name: 'Premium', price: 999, designs: Infinity, downloads: Infinity, css: true, sites: true },
 };
-export const ADMIN = { id: 'admin', name: 'Owner', designs: Infinity, downloads: Infinity, css: true };
+export const ADMIN = { id: 'admin', name: 'Owner', designs: Infinity, downloads: Infinity, css: true, sites: true };
+export const SITE_PAGES = 50; // most pages in one website
 export const DAYS = 30;

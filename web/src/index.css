@@ -18,7 +18,7 @@
 
 
 @layer base {
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; color-scheme: dark; }
   body { @apply bg-ground font-sans text-ink antialiased; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-green; }
   button:not(:disabled), select { cursor: pointer; }
@@ -45,6 +45,15 @@
 .glow { background: radial-gradient(60rem 22rem at 30% 0, rgb(12 66 38 / 0.75), transparent 70%), radial-gradient(40rem 16rem at 90% 0, rgb(10 48 30 / 0.6), transparent 70%), var(--color-ground); }
 .btn-green { color: var(--color-night); background: linear-gradient(#4dffa6, #2ef58e); border-color: transparent; box-shadow: inset 0 1px rgb(255 255 255 / 0.4), inset 0 -2px rgb(0 0 0 / 0.15); }
 select option { color: #fff; background: #0b100e; }
+
+/* The live build view: the picture moves slowly from top to bottom, a thin line shows that RECODE is reading it */
+.live-screen { container-type: size; }
+.live-picture { animation: live-in 0.5s ease-out, live-pan 16s 1s ease-in-out infinite alternate; }
+.live-scan { position: absolute; inset: 0 0 auto; height: 72px; border-bottom: 1px solid var(--color-green); background: linear-gradient(transparent, rgb(46 245 142 / 0.14)); animation: live-scan 3.2s linear infinite; }
+@keyframes live-in { from { opacity: 0; } }
+@keyframes live-pan { to { transform: translateY(min(0px, calc(-100% + 100cqh))); } }
+@keyframes live-scan { from { transform: translateY(-72px); } to { transform: translateY(100cqh); } }
+@media (prefers-reduced-motion: reduce) { .live-picture, .live-scan { animation: none; } .live-scan { display: none; } }
 
 /* Hover: the same as on the landing page */
 :is(a, button):is(.btn-green, .btn-line) { transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1), scale 0.15s, filter 0.25s, border-color 0.2s, color 0.2s, background-color 0.2s; }

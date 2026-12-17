@@ -42,7 +42,7 @@ function testNoops({ only, locked }) {
   return out.map(t => t.id);
 }
 
-export async function tidyStyles(sites, model) {
+export async function tidyStyles(site, model) {
   const { nodes } = model, byName = new Map(model.classes.map(c => [c.name, c.ids]));
   const parse = id => { const [name, pe, prop] = id.split('|'); return { ids: byName.get(name) || [], pe, prop }; };
   // Never drop a value that has its own media query or hover version, or whose inherited value can change.
@@ -56,7 +56,8 @@ export async function tidyStyles(sites, model) {
       return false;
     })) locked.push(`${name}|${pe}|${p}`);
   }
-  const lists = await Promise.all(WIDTHS.map(async w => { await sites[w].load(w); return new Set(await sites[w].page.evaluate(testNoops, { only: null, locked })); }));
+  const lists = [];
+  for (const w of WIDTHS) { await site.load(w); lists.push(new Set(await site.page.evaluate(testNoops, { only: null, locked }))); }
   const found = [...lists[0]].filter(id => lists.every(l => l.has(id)));
   for (const { ids, pe, prop } of found.map(parse)) for (const i of ids) {
     const props = nodes[i].entries[pe];
@@ -66,15 +67,16 @@ export async function tidyStyles(sites, model) {
 }
 
 // Returns the number of corrections written into the model.
-export async function repair(sites, model, only = WIDTHS) {
+export async function repair(site, model, only = WIDTHS) {
   const RANGE = Object.fromEntries([390, 768, 1440, 1920].map((w, i) => [w, rangeOf(model.cuts, i)]));
   const { nodes } = model, wrong = new Map();
   const norm = v => v.replace(/["']/g, '').replace(/(rgba\([^)]*, )([\d.]+)\)/g, (m, a, b) => `${a}${(+b).toFixed(2).replace(/[1-9]$/, d => (d > 5 ? 5 : 0))})`).replace(/\s+/g, ' ');
-  const states = await Promise.all(WIDTHS.map(async w => {
-    const { page, load } = sites[w]; await load(w);
+  const states = [], { page, load } = site;
+  for (const w of WIDTHS) {
+    await load(w);
     await page.evaluate(() => [...document.querySelectorAll('[data-rc]')].forEach(e => e.setAttribute('data-rc-id', e.getAttribute('data-rc'))));
-    return page.evaluate(collectComputed);
-  }));
+    states.push(await page.evaluate(collectComputed));
+  }
   for (const [i, w] of WIDTHS.entries()) {
     const now = states[i];
     for (const [id, got] of Object.entries(now)) {
@@ -95,7 +97,7 @@ export async function repair(sites, model, only = WIDTHS) {
     }
   }
   if (process.env.RECODE_DEBUG) for (const w of WIDTHS) {
-    const { page, load } = sites[w]; await load(w);
+    await load(w);
     await page.evaluate(() => [...document.querySelectorAll('[data-rc]')].forEach(e => e.setAttribute('data-rc-id', e.getAttribute('data-rc'))));
     const now = await page.evaluate(collectComputed);
     const off = Object.keys(now).filter(i => model.computed[w][i] && [2, 3].some(j => Math.abs(model.computed[w][i].b[j] - now[i].b[j]) > 0.3));

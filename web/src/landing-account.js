@@ -12,7 +12,7 @@ function show(me, local) {
   const menu = el('div', { className: 'account-menu', hidden: true },
     el('div', { className: 'account-who' }, el('strong', { textContent: me.user.name }), el('span', { textContent: me.user.email })),
     el('div', { className: 'account-plan' }, el('span', { textContent: `${me.planName} plan` }), el('span', { textContent: leftText(me) })),
-    el('a', { href: '/account', textContent: 'Profile and plan' }), el('a', { href: '/studio', textContent: 'My designs' }));
+    el('a', { href: '/account', textContent: 'New build' }), el('a', { href: '/account/designs', textContent: 'Designs' }), el('a', { href: '/account/profile', textContent: 'Account' }));
   if (!local) menu.append(el('button', { type: 'button', textContent: 'Sign out', onclick: () => signOut() }));
   const toggle = on => { menu.hidden = !on; button.setAttribute('aria-expanded', on); };
   button.onclick = () => toggle(menu.hidden);

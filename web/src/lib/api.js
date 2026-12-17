@@ -9,18 +9,23 @@ export async function api(path, options) {
 }
 export const getProjects = async () => (await api('/api/projects')).json();
 
+const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) }).then(r => r.json());
+export const startJob = async (path, body) => (await post(path, body)).job;
+export const cancelJob = id => post(`/api/jobs/${id}/cancel`);
 // Starts a job and reports each log line until it is done.
-export async function runJob(path, body, onLog) {
-  const { job } = await (await api(path, { method: 'POST', body: JSON.stringify(body || {}) })).json();
+export const runJob = async (path, body, onLog, onPicture) => followJob(await startJob(path, body), onLog, onPicture);
+// Also works for a job that another tab started: everything that happened so far is reported first.
+export function followJob(job, onLog, onPicture) {
   return new Promise((resolve, reject) => {
     const events = new EventSource(`/api/jobs/${job}`);
     events.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.type === 'log') return onLog(m.text);
+      if (m.type === 'picture') return onPicture?.(m);
       events.close();
-      if (m.type === 'done') resolve(m.result); else reject(new Error(m.text));
+      if (m.type === 'done') resolve(m.result); else reject(Object.assign(new Error(m.text), { cancelled: m.cancelled }));
     };
-    events.onerror = () => { events.close(); reject(new Error('Lost contact with RECODE. Check that the server is still running.')); };
+    events.onerror = () => { events.close(); reject(Object.assign(new Error('Lost contact with RECODE. Check that the server is still running.'), { lost: true })); };
   });
 }
 

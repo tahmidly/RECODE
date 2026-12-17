@@ -5,6 +5,12 @@ import { cn } from '@/lib/utils';
 
 export const button = 'btn-line inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-white/5 px-3.5 text-sm font-medium hover:border-white/30 disabled:opacity-45 disabled:hover:border-line [&_svg]:size-4';
 
+export const box = 'rounded-2xl border border-line bg-panel';
+export const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+export const Waiting = ({ text }) => <p role="status" className="flex items-center gap-3 text-sm text-muted"><LoaderCircle className="size-5 animate-spin" aria-hidden="true" />{text}</p>;
+
+export const shortPath = url => { const { pathname } = new URL(url); try { return pathname === '/' ? 'Home page' : decodeURI(pathname); } catch { return pathname; } };
+
 export function GoogleLogo({ className = 'size-5' }) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
@@ -57,8 +63,9 @@ export function AccountMenu({ me, local }) {
         <div className="absolute top-[calc(100%+10px)] right-0 z-30 w-64 rounded-2xl border border-line bg-panel p-2 shadow-[0_24px_60px_-20px_#000]">
           <div className="px-3 py-2"><p className="truncate text-sm font-medium">{me.user.name}</p><p className="truncate text-xs text-muted">{me.user.email}</p></div>
           <div className="my-1 flex justify-between gap-3 rounded-lg bg-white/5 px-3 py-2.5 text-xs"><span className="text-green">{me.planName} plan</span><span className="text-muted">{leftText(me)}</span></div>
-          <a href="/account" className={row}>Profile and plan</a>
-          <a href="/studio" className={row}>My designs</a>
+          <a href="/account" className={row}>New build</a>
+          <a href="/account/designs" className={row}>Designs</a>
+          <a href="/account/profile" className={row}>Account</a>
           {!local && <button onClick={() => signOut()} className={row}>Sign out</button>}
         </div>
       )}
@@ -67,14 +74,14 @@ export function AccountMenu({ me, local }) {
 }
 
 // What a visitor sees when something needs an account or a plan.
-export function GateText({ reason, text, next }) {
+export function GateText({ reason, text, next, premium }) {
   return (
     <>
       <span className="mx-auto mb-5 grid size-12 place-items-center rounded-2xl border border-line bg-white/5 text-green"><Lock className="size-5" aria-hidden="true" /></span>
-      <h2 className="text-xl font-semibold tracking-tight">{reason === 'upgrade' ? 'Choose a plan' : 'Sign in to unlock'}</h2>
+      <h2 className="text-xl font-semibold tracking-tight">{reason === 'upgrade' ? premium ? 'Get Premium' : 'Choose a plan' : 'Sign in to unlock'}</h2>
       <p className="mx-auto mt-2 mb-6 max-w-xs text-sm text-muted">{text}</p>
       {reason === 'upgrade'
-        ? <a href="/account#plans" className="btn-green flex h-12 items-center justify-center rounded-xl px-5 font-medium">See plans from ৳99</a>
+        ? <a href={premium ? '/account?plan=pro' : '/account/plans'} className="btn-green flex h-12 items-center justify-center rounded-xl px-5 font-medium">{premium ? 'See Premium' : 'See plans from ৳99'}</a>
         : <GoogleButton next={next} />}
     </>
   );

@@ -8,7 +8,8 @@ import { lookup } from 'node:dns/promises';
 import { BlockList, isIPv6 } from 'node:net';
 import { zipSync } from 'fflate';
 import { mime } from './pipeline.js';
-import { PAID, FREE } from './plans.js';
+import { PAID, FREE, SITE_PAGES } from './plans.js';
+import { pageKey, zipSite } from './site.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
 const EDITABLE = { html: 'index.html', css: 'css/style.css' };
@@ -37,6 +38,12 @@ async function readJson(req) {
   const text = await readBody(req, 1e5);
   try { return JSON.parse(text) || {}; } catch { throw refuse(400, 'Request could not be read'); }
 }
+function readUrl(value) {
+  const raw = String(value || '').trim(); let url;
+  try { url = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { throw refuse(400, 'That is not a valid URL.'); }
+  if (!/^https?:$/.test(url.protocol)) throw refuse(400, 'Enter an http or https address.');
+  return url;
+}
 async function sendFile(res, file, headers = {}) {
   try {
     const body = await fs.readFile(file), full = file.endsWith('.js') ? 'text/javascript' : mime(file);
@@ -53,21 +60,35 @@ async function zipProject(dir) {
   return Buffer.from(zipSync(files));
 }
 
-export function createApp({ port, appUrl, output, store, auth, pay, secret, convert, recheck, local = false }) {
+export function createApp({ port, appUrl, output, store, auth, pay, number = null, secret, convert, recheck, findPages, local = false }) {
   const home = new URL(appUrl), origins = [...new Set([home.origin, `http://localhost:${port}`, `http://127.0.0.1:${port}`])], hosts = origins.map(o => new URL(o).host);
   const folder = name => (/^[a-z0-9-]+$/.test(name || '') ? path.join(output, name) : null);
   const jobs = new Map();
-  let queue = Promise.resolve(); // one conversion at a time keeps Chrome fast and results stable
+  // One conversion at a time keeps Chrome fast and results stable. Looking for pages has its own line, so it never waits for a conversion.
+  const lines = { convert: Promise.resolve(), look: Promise.resolve() };
+  function inLine(line, work) { const turn = lines[line].then(work); lines[line] = turn.catch(() => {}); return turn; }
 
-  function startJob(work) {
-    const id = randomUUID(), job = { log: [], done: null, clients: new Set() };
+  // The newest picture of a page that is being built
+  let pictures = 0;
+  const keep = (box, src) => (body, label, width) => { box.body = body; return (box.picture = { src: `${src}?${++pictures}`, label, width }); };
+  function sendPicture(res, body) {
+    if (!body) throw refuse(404, 'Not found');
+    res.writeHead(200, { 'content-type': body[0] === 0xff ? 'image/jpeg' : 'image/png', 'cache-control': 'no-store' }); res.end(body);
+  }
+
+  // With an owner and an address the job is that person's running build: every tab can show it, and they can cancel it.
+  function startJob(work, line = 'convert', { owner, url, onCancel } = {}) {
+    const id = randomUUID(), job = { id, log: [], done: null, clients: new Set(), owner, url, since: Date.now(), stop: new AbortController() }, save = keep(job, `/api/jobs/${id}/picture`);
     jobs.set(id, job);
     const emit = e => { job.log.push(e); for (const c of job.clients) c.write(`data: ${JSON.stringify(e)}\n\n`); };
-    const finish = e => { emit(e); job.done = true; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
-    queue = queue.then(() => work(text => emit({ type: 'log', text })))
-      .then(result => finish({ type: 'done', result }), e => finish({ type: 'error', text: e.message.split('\n')[0] }));
+    const finish = e => { if (job.done) return; emit(e); job.done = true; job.body = null; job.failed = e.type === 'error'; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
+    let started = false; const { signal } = job.stop, cancelled = { type: 'error', text: 'Cancelled', cancelled: true };
+    signal.addEventListener('abort', () => { if (!started) { onCancel?.(); finish(cancelled); } });
+    inLine(line, () => { if (job.done) return; started = true; return work(text => emit({ type: 'log', text }), (...p) => emit({ type: 'picture', ...save(...p) }), signal); })
+      .then(result => finish({ type: 'done', result }), e => finish(signal.aborted ? cancelled : { type: 'error', text: e.message.split('\n')[0] }));
     return id;
   }
+  const running = who => [...jobs.values()].findLast(j => j.url && !j.done && j.owner === who.id);
 
   // ---------- Who is asking ----------
   async function identify(req, res) {
@@ -82,8 +103,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, secret, conv
     if (!guest) res.setHeader('set-cookie', `recode_guest=${id}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${home.protocol === 'https:' ? '; Secure' : ''}`);
     return { id: `guest:${id}`, user: null, admin: false };
   }
-  // Designs made before accounts existed have no owner. They belong to the site owner.
-  const owns = (who, name) => { const o = store.owner(name); return who.all || o === who.id || (who.admin && o === null); };
+  // Folders without an owner (made with cli.js or in local mode) are only visible in local mode.
+  const owns = (who, name) => who.all || store.owner(name) === who.id;
 
   // ---------- Design files ----------
   // Previews run in an isolated frame that sends no cookies, so its address carries a signed pass instead.
@@ -99,11 +120,69 @@ export function createApp({ port, appUrl, output, store, auth, pay, secret, conv
   const describe = (who, result) => ({ ...result, base: pass(result.name, !!who.user), locked: !who.user });
 
   async function listProjects(who) {
-    const names = who.admin ? (await fs.readdir(output).catch(() => [])).filter(n => owns(who, n)) : store.names(who.id), list = [];
+    const inSite = new Set(store.sites(who.id).flatMap(s => s.pages.map(p => p.name)));
+    const names = who.all ? await fs.readdir(output).catch(() => []) : store.names(who.id), list = [];
     for (const n of names) {
-      try { list.push(describe(who, JSON.parse(await fs.readFile(path.join(output, n, 'report', 'result.json'), 'utf8')))); } catch { /* unfinished folder */ }
+      try { list.push({ ...describe(who, JSON.parse(await fs.readFile(path.join(output, n, 'report', 'result.json'), 'utf8'))), inSite: inSite.has(n) }); } catch { /* unfinished folder */ }
     }
     return list.sort((a, b) => b.checked.localeCompare(a.checked));
+  }
+
+  // ---------- Whole websites ----------
+  // Every page joins the line again after the one before it, so other people's pages get their turn in between.
+  const active = new Set(), live = new Map(); // live: website -> what is happening to its current page
+  async function buildSite(id, who) {
+    if (active.has(id)) return; active.add(id);
+    try {
+      for (let p; (p = store.nextPage(id));) await inLine('convert', async () => {
+        if (!store.beginPage(id, p.place)) return; // stopped while it was waiting
+        const now = { url: p.url, since: Date.now(), log: [], stop: new AbortController() }; live.set(id, now);
+        try { if (!local) await checkPublic(new URL(p.url)); store.pageDone(id, p.place, who.id, (await convert(p.url, text => now.log.push(text), keep(now, `/api/site/${id}/picture`), now.stop.signal)).name); }
+        catch (e) { if (now.stop.signal.aborted) store.pageStopped(id, p.place); else store.pageFailed(id, p.place, e.message.split('\n')[0].slice(0, 200)); }
+        finally { live.delete(id); }
+      });
+    } catch (e) { console.error(e); } finally { active.delete(id); }
+  }
+  const looking = new Map(); // person: their last search for pages
+  async function siteApi(req, res, who, [id, action]) {
+    const site = store.sites(who.id).find(s => s.id === id);
+    if (site && action === 'zip' && req.method === 'GET') {
+      const ready = site.pages.filter(p => p.name), a = store.allowance(who);
+      if (!ready.length) throw refuse(409, 'No page of this website is ready yet.');
+      if (a.downloadsLeft !== Infinity && ready.some(p => !a.downloaded.includes(p.name))) throw refuse(402, 'Downloading a whole website is part of Premium.', 'upgrade');
+      const body = await zipSite(ready.map(p => ({ url: p.url, dir: folder(p.name) })));
+      for (const p of ready) store.download(who, p.name);
+      res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${new URL(site.url).hostname.replace(/[^a-z0-9.-]/gi, '')}.zip"` });
+      return res.end(body);
+    }
+    if (site && action === 'picture' && req.method === 'GET') return sendPicture(res, live.get(id)?.body);
+    if (req.method !== 'POST') throw refuse(404, 'Not found');
+    if (site && action === 'stop') { store.stopSite(id); live.get(id)?.stop.abort(); return json(res, 200, { stopped: true }); }
+    if (!who.user) throw refuse(401, 'Sign in with Google to build a whole website.', 'signin');
+    if (!store.allowance(who).plan.sites) throw refuse(402, 'Building every page of a website is part of Premium.', 'upgrade');
+    const oneAtATime = () => { if (store.building(who.id)) throw refuse(409, 'Your last website is still being built. Wait until it is done, or stop it.'); };
+    if (site && action === 'continue') { oneAtATime(); store.resumeSite(id); buildSite(id, who); return json(res, 202, { id }); }
+    if (id === 'scan') {
+      const target = readUrl((await readJson(req)).url); if (!local) await checkPublic(target);
+      // Asking again for the same website joins the search that is running. Another website replaces it.
+      const last = looking.get(who.id), old = last && jobs.get(last.job);
+      if (old && !old.failed && last.url === target.href) return json(res, 202, { job: last.job });
+      last?.stop.abort();
+      const stop = new AbortController();
+      const job = startJob(log => findPages(target.href, { limit: SITE_PAGES, log, signal: stop.signal, allow: local ? undefined : checkPublic }), 'look');
+      looking.set(who.id, { url: target.href, job, stop });
+      return json(res, 202, { job });
+    }
+    if (id) throw refuse(404, 'Not found');
+    const body = await readJson(req), start = readUrl(body.url), host = u => u.host.replace(/^www\./, '');
+    const pages = [...new Map((Array.isArray(body.pages) ? body.pages : []).map(p => readUrl(p)).map(u => [pageKey(u.href), u])).values()];
+    if (!pages.length) throw refuse(400, 'Choose at least one page.');
+    if (pages.length > SITE_PAGES) throw refuse(400, `One website can have up to ${SITE_PAGES} pages.`);
+    if (pages.some(u => host(u) !== host(start))) throw refuse(400, 'All pages must be on the same website.');
+    if (!local) await checkPublic(start);
+    oneAtATime();
+    const made = store.newSite(who.id, { url: start.href, title: String(body.title || start.hostname).slice(0, 200), pages: pages.map(u => u.href) });
+    buildSite(made, who); return json(res, 202, { id: made });
   }
 
   // ---------- Payments ----------
@@ -131,10 +210,11 @@ export function createApp({ port, appUrl, output, store, auth, pay, secret, conv
   }
 
   async function api(req, res, url, [what, name, which]) {
-    if (what === 'config') return json(res, 200, { clerkKey: auth.key, payments: !!pay, local });
-    if (what === 'jobs') {
+    if (what === 'config') return json(res, 200, { clerkKey: auth.key, payments: !!(pay || number), local });
+    if (what === 'jobs' && which !== 'cancel') {
       const job = jobs.get(name);
       if (!job) throw refuse(404, 'Job not found');
+      if (which === 'picture') return sendPicture(res, job.body);
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       for (const e of job.log) res.write(`data: ${JSON.stringify(e)}\n\n`);
       if (job.done) return res.end();
@@ -150,32 +230,57 @@ export function createApp({ port, appUrl, output, store, auth, pay, secret, conv
     if (what === 'me') {
       const full = url.searchParams.has('full');
       if (full) await retryUnclear(who);
-      const a = store.allowance(who);
+      const a = store.allowance(who), job = running(who);
       return json(res, 200, {
+        job: job && { id: job.id, url: job.url, seconds: Math.round((Date.now() - job.since) / 1000) },
         user: who.user && { name: who.user.name, email: who.user.email, image: who.user.image },
         plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left),
-        downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends,
-        ...(full && who.user ? { payments: store.payments(who.id) } : {}),
+        downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, sites: !!a.plan.sites,
+        ...(full && who.user ? { payments: store.payments(who.id), payTo: pay ? null : number } : {}),
+        ...(who.admin ? { toCheck: store.toCheck() } : {}),
       });
     }
+    if (what === 'jobs' && req.method === 'POST') {
+      const job = jobs.get(name);
+      if (!job?.url || job.owner !== who.id) throw refuse(404, 'Job not found');
+      job.stop.abort(); return json(res, 200, { cancelled: true });
+    }
+    if (what === 'sites') return json(res, 200, store.sites(who.id).map(s => { const n = live.get(s.id); return n ? { ...s, live: { url: n.url, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; }));
+    if (what === 'site') return await siteApi(req, res, who, [name, which]);
     if (what === 'projects') return json(res, 200, await listProjects(who));
     if (what === 'convert' && req.method === 'POST') {
-      const raw = String((await readJson(req)).url || '').trim();
-      let target; try { target = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { throw refuse(400, 'That is not a valid URL.'); }
-      if (!/^https?:$/.test(target.protocol) || !raw) throw refuse(400, 'Enter an http or https address.');
+      const target = readUrl((await readJson(req)).url);
       if (!local) await checkPublic(target);
       if (!who.admin && store.busy(who.id)) throw refuse(409, 'Your last page is still being converted. Wait until it is done.');
       const place = store.reserve(who);
       if (!place && !who.user) throw refuse(401, 'You have used your free design. Sign in with Google to make more.', 'signin');
       if (!place) throw refuse(402, store.allowance(who).plan === FREE ? `You have used your ${FREE.designs} free designs.` : 'You have used all the designs in your plan for this month.', 'upgrade');
-      return json(res, 202, { job: startJob(async log => {
-        try { const r = await convert(target.href, log); store.finish(place, r.name); return describe(who, r); } catch (e) { store.release(place); throw e; }
-      }) });
+      return json(res, 202, { job: startJob(async (log, show, signal) => {
+        try { const r = await convert(target.href, log, show, signal); store.finish(place, r.name); return describe(who, r); } catch (e) { store.release(place); throw e; }
+      }, 'convert', { owner: who.id, url: target.href, onCancel: () => store.release(place) }) });
+    }
+    // The owner's list of reported payments
+    if (what === 'sales' && who.admin) {
+      if (req.method === 'GET') return json(res, 200, store.claims());
+      const p = store.claimed(name || '');
+      if (!p) throw refuse(404, 'Payment not found');
+      if (which === 'approve' && store.usedElsewhere(p)) throw refuse(409, 'This transaction was already used for another payment.');
+      if (which === 'approve') store.paid(p.id, p.trx_id); else if (which === 'reject') store.reject(p.id); else throw refuse(404, 'Not found');
+      return json(res, 200, { done: true });
     }
     if (what === 'pay' && req.method === 'POST') {
       if (!who.user) throw refuse(401, 'Sign in with Google to choose a plan.', 'signin');
       const plan = Object.hasOwn(PAID, name || '') ? PAID[name] : null;
       if (!plan) throw refuse(404, 'That plan does not exist.');
+      if (!pay && number) {
+        const body = await readJson(req), sender = String(body.sender || '').replace(/[\s-]/g, '').replace(/^(\+?88)(?=01)/, ''), trx = String(body.trx || '').trim().toUpperCase();
+        if (!/^01[3-9]\d{8}$/.test(sender)) throw refuse(400, 'Enter the 11-digit bKash number you paid from.');
+        if (!/^[A-Z0-9]{8,12}$/.test(trx)) throw refuse(400, 'Enter the transaction ID from the bKash message, for example 9C71A2B3DE.');
+        const r = store.claim(who.id, plan, { trx, sender, buyer: `${who.user.name} (${who.user.email})` });
+        if (r === 'waiting') throw refuse(409, 'Your last payment is still being checked.');
+        if (r === 'used') throw refuse(409, 'This transaction ID was already used.');
+        return json(res, 201, { sent: true });
+      }
       if (!pay) throw refuse(503, 'bKash payment is not connected yet.');
       const id = store.newPayment(who.id, plan);
       try {

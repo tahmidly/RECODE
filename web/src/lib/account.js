@@ -29,7 +29,7 @@ export async function getMe(full = false) {
 }
 
 // Only addresses on this site, so a link cannot send people elsewhere after signing in.
-export const safeNext = (value, fallback = '/studio') => { try { const u = new URL(value, location.origin); return value && u.origin === location.origin ? u.pathname + u.search + u.hash : fallback; } catch { return fallback; } };
+export const safeNext = (value, fallback = '/account') => { try { const u = new URL(value, location.origin); return value && u.origin === location.origin ? u.pathname + u.search + u.hash : fallback; } catch { return fallback; } };
 
 export async function signInWithGoogle(next) {
   const c = await loadClerk();
@@ -38,7 +38,7 @@ export async function signInWithGoogle(next) {
 }
 export async function finishSignIn() {
   const c = await loadClerk();
-  await c.handleRedirectCallback({ signInFallbackRedirectUrl: '/studio', signUpFallbackRedirectUrl: '/studio' }, to => { location.href = to; return Promise.resolve(); });
+  await c.handleRedirectCallback({ signInFallbackRedirectUrl: '/account', signUpFallbackRedirectUrl: '/account' }, to => { location.href = to; return Promise.resolve(); });
 }
 export async function signOut() { const c = await loadClerk(); await c.signOut({ redirectUrl: '/' }); }
 

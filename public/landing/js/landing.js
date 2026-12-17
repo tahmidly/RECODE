@@ -75,9 +75,10 @@ else stepBox.classList.add('still');
 const answers = {
   'How is the match measured?': 'Both pages are photographed at four screen sizes and compared pixel by pixel, then again at eight scroll positions. The report marks every pixel that differs.',
   'Do buttons, forms and menus work?': 'Links, hover states and headers that change on scroll work. Sliders, menus and forms look right but need your own script, because the original scripts are not copied.',
-  'Can I convert any website?': 'Most public pages. The first one is free without an account. Pages that need a login or block automated visits fail with a message. Convert pages you own or have permission to copy.',
+  'Which websites work?': 'Most public pages, whatever they were made with. Pages that need a login or block automated visits stop with a message and do not count. Only copy pages you own or have permission to use.',
   'Is my work private?': 'Your designs belong to your account and are not shown to other users. Without an account they belong to the browser you made them in, so sign in if you want to keep them.',
   'How long does a page take?': 'Usually one to two minutes. Long pages with many moving parts take the longest, because they are scrolled and compared at every size.',
+  'How do I pay?': 'Choose a plan, send the amount with bKash Send Money and enter the transaction ID. Your plan opens when we have checked the payment, and lasts 30 days. Nothing renews by itself.',
 };
 const firstAnswer = document.querySelector('.text-46').closest('.stack-72');
 for (const title of document.querySelectorAll('.subtitle-10')) {
@@ -92,7 +93,7 @@ for (const title of document.querySelectorAll('.subtitle-10')) {
 
 // ---------- Developers and designers ----------
 const people = {
-  'For developers': ['Start from a finished layout instead of an empty file.', 'Class names that say what things are', 'Comments above every section', 'Hover, focus and media queries kept'],
+  'For developers': ['Start from a finished layout instead of an empty file.', 'Class names that say what things are', 'A comment above every section', 'Hover, focus and phone styles kept'],
   'For designers': ['Take a page you like working on and try your own ideas on it.', 'Change a brand colour in one place', 'See every edit straight away', 'Check tablet and phone side by side'],
 };
 const heads = document.querySelectorAll('.card-title-2'), intros = document.querySelectorAll('.card-text-4'), points = document.querySelectorAll('.card-text-5');

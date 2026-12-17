@@ -8,7 +8,7 @@ function Frame({ children }) {
   return (
     <div className="glow flex min-h-screen flex-col">
       <header className="flex h-20 items-center px-5"><Brand /></header>
-      <main className="grid flex-1 place-items-center px-5 pb-28"><div className="w-full max-w-[400px] rounded-3xl border border-line bg-panel p-8 text-center">{children}</div></main>
+      <main className="grid flex-1 place-items-center px-5 pb-28"><div className="w-full max-w-[380px]">{children}</div></main>
     </div>
   );
 }
@@ -18,11 +18,9 @@ export function SignIn() {
   useEffect(() => { getMe().then(me => { if (me.user) location.replace(next); }).catch(() => {}); }, [next]);
   return (
     <Frame>
-      <img src="/brand/recode-icon.svg" alt="" className="mx-auto size-16" />
-      <h1 className="mt-6 text-2xl font-semibold tracking-tight">Sign in to RECODE</h1>
-      <p className="mt-2 text-sm text-muted">A free account opens the CSS and gives you:</p>
-      <ul className="mx-auto my-6 w-fit space-y-2.5 text-left text-sm">
-        {['3 designs', 'HTML and CSS you can edit', '1 ZIP download'].map(t => <li key={t} className="flex items-center gap-2.5"><Check className="size-4 text-green" aria-hidden="true" />{t}</li>)}
+      <h1 className="text-3xl font-medium tracking-tight">Sign in to RECODE</h1>
+      <ul className="my-7 divide-y divide-line border-y border-line">
+        {['3 designs', 'HTML and CSS you can edit', '1 ZIP download'].map(t => <li key={t} className="flex items-center gap-3 py-3.5"><Check className="size-4 text-green" aria-hidden="true" />{t}</li>)}
       </ul>
       <GoogleButton next={next} />
     </Frame>
@@ -36,8 +34,8 @@ export function SignInCallback() {
   return (
     <Frame>
       {error
-        ? <><h1 className="text-2xl font-semibold tracking-tight">Sign-in did not work</h1><p role="alert" className="mt-2 mb-6 text-sm text-muted">{error}</p><GoogleButton next="/studio" /></>
-        : <p role="status" className="flex items-center justify-center gap-3"><LoaderCircle className="size-5 animate-spin text-green" aria-hidden="true" />Signing you in</p>}
+        ? <><h1 className="text-2xl font-semibold tracking-tight">Sign-in did not work</h1><p role="alert" className="mt-2 mb-6 text-sm text-muted">{error}</p><GoogleButton next="/account" /></>
+        : <p role="status" className="flex items-center gap-3"><LoaderCircle className="size-5 animate-spin text-green" aria-hidden="true" />Signing you in</p>}
     </Frame>
   );
 }

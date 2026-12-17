@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Braces, Check, ChevronDown, CodeXml, Contrast, Download, Globe, Laptop, LoaderCircle, Lock, Monitor, Plus, RefreshCw, Save, Smartphone, Sparkles, Tablet } from 'lucide-react';
+import { Braces, ChevronDown, CodeXml, Contrast, Download, Globe, Laptop, LoaderCircle, Lock, Monitor, Plus, RefreshCw, Save, Smartphone, Sparkles, Tablet } from 'lucide-react';
 import { motion } from 'motion/react';
 import CodeMirror from 'codemirror';
 import 'codemirror/lib/codemirror.css';
@@ -11,27 +11,19 @@ import 'codemirror/mode/htmlmixed/htmlmixed';
 import 'codemirror/addon/dialog/dialog';
 import 'codemirror/addon/search/searchcursor';
 import 'codemirror/addon/search/search';
-import { BorderBeam } from '@/components/ui/border-beam';
-import { api, getProjects, host, runJob, takePendingUrl } from '@/lib/api';
+import { api, cancelJob, followJob, getProjects, host, runJob, startJob, takePendingUrl } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { getConfig, getMe, leftText } from '@/lib/account';
 import { useMotionChoice } from '@/lib/motion';
 import Brand from './Brand.jsx';
+import { LiveBuild, partDone } from './Building.jsx';
+import { Progress } from './Build.jsx';
 import { AccountMenu, button, Gate, GateText } from './ui.jsx';
 import UrlForm from './UrlForm.jsx';
 
 const WIDTHS = [[1920, 'Wide', Monitor], [1440, 'Desktop', Laptop], [768, 'Tablet', Tablet], [390, 'Phone', Smartphone]];
 const VIEWS = [['rebuilt', 'Rebuilt', Sparkles], ['original', 'Original', Globe], ['diff', 'Difference', Contrast]];
 const FILES = [['html', 'index.html', CodeXml], ['css', 'style.css', Braces]];
-// What the server reports, grouped into the steps a visitor cares about.
-const STEPS = [
-  ['Open the page', /^(Starting|Opening|Scrolling to load)/],
-  ['Read layout and styles', /^(Reading|Taking)/],
-  ['Watch it scroll', /^(Recording|Scrolling the|Scroll behaviour)/],
-  ['Write clean code', /^(Cleaning|Saving images|Writing|Removing|Removed)/],
-  ['Compare with the original', /^(Comparing|Match|Repair|No further|Saving files)/],
-];
-
 // Both kinds of tabs have one green marker that slides to the chosen tab.
 const slide = moving => (moving ? { type: 'spring', stiffness: 480, damping: 38 } : { duration: 0 });
 
@@ -75,32 +67,6 @@ function LineTabs({ label, items, value, onChange, moving, locked }) {
   );
 }
 
-function Progress({ url, step, line, moving }) {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => { const t = setInterval(() => setSeconds(s => s + 1), 1000); return () => clearInterval(t); }, []);
-  return (
-    <main className="grid flex-1 place-items-center px-5 py-16">
-      <div className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-panel p-8 shadow-[0_30px_80px_-40px_rgba(10,10,10,0.35)]">
-        <img src="/brand/recode-mark.svg" alt="" className={`mb-5 size-11 ${moving ? 'animate-pulse' : ''}`} />
-        <h1 className="truncate text-2xl font-semibold tracking-tight">Converting {host(url)}</h1>
-        <p className="mt-1.5 text-sm text-muted">This usually takes one to two minutes. <span className="tabular-nums">{seconds}s</span></p>
-        <ol className="mt-8 space-y-4">
-          {STEPS.map(([name], i) => (
-            <li key={name} className={`flex items-center gap-3 ${i > step ? 'text-muted' : ''}`} aria-current={i === step ? 'step' : undefined}>
-              <span className={`grid size-6 shrink-0 place-items-center rounded-full ${i < step ? 'bg-green text-night' : 'border border-line'}`}>
-                {i < step ? <Check className="size-3.5" aria-hidden="true" /> : i === step ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" /> : null}
-              </span>
-              <span className={i === step ? 'font-medium' : ''}>{name}</span>
-            </li>
-          ))}
-        </ol>
-        <p role="status" className="mt-8 truncate border-t border-line pt-5 font-mono text-xs text-muted">{line}</p>
-        {moving && <BorderBeam size={180} duration={7} colorFrom="#2ef58e" colorTo="#0f7d49" />}
-      </div>
-    </main>
-  );
-}
-
 // Runs inside the isolated preview: keeps the scroll position between edits, stops links from leaving.
 const BRIDGE = `(y => {
   addEventListener('load', () => scrollTo({ top: y, behavior: 'instant' }));
@@ -139,10 +105,10 @@ export default function Studio() {
   const [job, setJob] = useState(null), [busy, setBusy] = useState(false), [note, setNote] = useState(null);
   const [width, setWidth] = useState(1440), [view, setView] = useState('rebuilt'), [file, setFile] = useState('html');
   const [version, setVersion] = useState(0), [dirty, setDirty] = useState(false);
-  const [me, setMe] = useState(null), [local, setLocal] = useState(false), [gate, setGate] = useState(null);
+  const [me, setMe] = useState(null), [local, setLocal] = useState(false), [gate, setGate] = useState(null), [loading, setLoading] = useState(true);
   const host_ = useRef(null), editor = useRef(null), saved = useRef({}), started = useRef(false), saveRef = useRef(null);
 
-  const refresh = useCallback(async () => { setMe(await getMe()); const list = await getProjects(); setProjects(list); return list; }, []);
+  const refresh = useCallback(async () => { const [m, list] = await Promise.all([getMe(), getProjects()]); setMe(m); setProjects(list); return [list, m]; }, []);
   // A refusal that an account or a plan would solve opens the window that offers it.
   const fail = useCallback((e, text = e.message) => (e.reason ? setGate({ reason: e.reason, text: e.message }) : setNote({ error: true, text })), []);
   const open = useCallback(async p => {
@@ -157,24 +123,33 @@ export default function Studio() {
     history.replaceState(null, '', `/studio#${p.name}`);
   }, []);
 
-  const convert = useCallback(async url => {
-    setNote(null); setJob({ url, step: 0, line: 'Starting' });
+  const follow = useCallback(async (id, url, seconds = 0) => {
+    setNote(null); setJob({ id, url, seconds, log: [] });
     try {
-      const result = await runJob('/api/convert', { url }, line => setJob(j => { const i = STEPS.findIndex(([, test]) => test.test(line)); return { ...j, line, step: Math.max(j.step, i) }; }));
+      const result = await followJob(id, line => setJob(j => ({ ...j, log: [...j.log, line] })), picture => setJob(j => ({ ...j, picture })));
       await refresh(); await open(result);
-    } catch (e) {
+    } catch (e) { if (!e.cancelled) fail(e); refresh().catch(() => {}); }
+    setJob(null);
+  }, [fail, open, refresh]);
+  const convert = useCallback(async url => {
+    try { await follow(await startJob('/api/convert', { url }), url); } catch (e) {
       if (e.reason) sessionStorage.setItem('recode-url', url); // goes on by itself after signing in or paying
       fail(e);
     }
-    setJob(null);
-  }, [fail, open, refresh]);
+  }, [fail, follow]);
 
+  // Nothing is shown until it is clear what belongs here: a design, a running build, or the form.
   useEffect(() => {
     if (started.current) return; started.current = true;
-    const url = takePendingUrl();
-    getConfig().then(c => setLocal(c.local)).catch(() => {});
-    refresh().then(list => { if (url) return convert(url); const name = location.hash.slice(1) || new URLSearchParams(location.search).get('open'), p = list.find(x => x.name === name); if (p) return open(p); }).catch(e => setNote({ error: true, text: e.message }));
-  }, [convert, open, refresh]);
+    (async () => {
+      getConfig().then(c => setLocal(c.local)).catch(() => {});
+      const [list, m] = await refresh(), name = location.hash.slice(1) || new URLSearchParams(location.search).get('open'), p = list.find(x => x.name === name);
+      if (p) return open(p);
+      if (m.user) { location.replace('/account'); return 'leaving'; }
+      const url = takePendingUrl();
+      if (m.job) follow(m.job.id, m.job.url, m.job.seconds); else if (url) await Promise.race([convert(url), new Promise(r => setTimeout(r, 400))]);
+    })().then(r => { if (r !== 'leaving') setLoading(false); }, e => { setLoading(false); setNote({ error: true, text: e.message }); });
+  }, [convert, follow, open, refresh]);
 
   async function save() {
     try {
@@ -233,7 +208,7 @@ export default function Studio() {
         )}
         {ready && (
           <div className="ml-auto flex items-center justify-end gap-2">
-            <a href="/studio" aria-label="New page" title="New page" className={cn(button, 'w-10 justify-center px-0')}><Plus aria-hidden="true" /></a>
+            <a href={me?.user ? '/account' : '/studio'} aria-label="New build" title="New build" className={cn(button, 'w-10 justify-center px-0')}><Plus aria-hidden="true" /></a>
             {!project.locked && <button className={cn(button, 'max-sm:w-10 max-sm:justify-center max-sm:px-0')} disabled={busy} onClick={measure} aria-label="Measure" title="Compare with the original again"><RefreshCw className={busy ? 'animate-spin' : ''} aria-hidden="true" /><span className="max-sm:hidden">Measure</span></button>}
             {!project.locked && <button className={cn(button, dirty && 'border-green text-green hover:border-green', 'max-sm:w-10 max-sm:justify-center max-sm:px-0')} disabled={!dirty} onClick={save} aria-label="Save"><Save aria-hidden="true" /><span className="max-sm:hidden">Save</span></button>}
             <a className="btn-green inline-flex h-10 items-center gap-3 rounded-xl py-1 pr-1 pl-4 text-sm font-medium" href={`/api/zip/${project.name}`} onClick={download}>
@@ -246,10 +221,11 @@ export default function Studio() {
       </header>
       {note && !job && <p role={note.error ? 'alert' : 'status'} className={`border-b border-line px-5 py-2.5 text-sm ${note.error ? 'bg-destructive/10 text-destructive' : 'bg-ground'}`}>{note.text}</p>}
 
-      {job && <Progress {...job} moving={moving} />}
-      {!job && !ready && (
+      {job && <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-10"><Progress title={host(job.url)} done={partDone(job.log) * 100} cancel={() => cancelJob(job.id).catch(fail)}><LiveBuild key={job.id} {...job} /></Progress></main>}
+      {loading && !job && !ready && <main className="grid flex-1 place-items-center"><LoaderCircle className="size-7 animate-spin text-muted" role="status" aria-label="Loading" /></main>}
+      {!loading && !job && !ready && (
         <main className="grid flex-1 place-items-center px-5 py-20 text-center">
-          <div className="w-full"><img src="/brand/recode-icon.svg" alt="" className="mx-auto mb-7 size-20 rounded-[20px] shadow-[0_0_0_1px_rgb(46_245_142/0.25),0_0_70px_-10px_rgb(46_245_142/0.55)]" /><h1 className="mb-8 text-4xl font-semibold tracking-tight">Convert a page</h1><UrlForm id="studio-url" />{me && !local && <p className="mt-5 text-sm text-muted">{leftText(me)}{!me.user && <>. <a href="/sign-in" className="text-green underline underline-offset-4">Sign in</a> for 3</>}</p>}</div>
+          <div className="w-full"><h1 className="mb-8 text-4xl font-medium tracking-tight">Build a page</h1><UrlForm id="studio-url" action="Build page" onUrl={convert} />{me && !local && <p className="mt-5 text-sm text-muted">{leftText(me)}{!me.user && <>. <a href="/sign-in" className="text-green underline underline-offset-4">Sign in</a> for 3</>}</p>}</div>
         </main>
       )}
       {ready && (

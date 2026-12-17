@@ -4,7 +4,7 @@ Paste a page URL, get clean and editable HTML and CSS that looks like the origin
 
 ## Start
 
-    cd C:\Users\meer\Desktop\RECODE
+    cd RECODE
     npm start
 
 Open http://localhost:4600, paste a URL and press Convert page. The studio opens, shows progress, then the page beside its code. Most pages take up to two minutes.
@@ -19,19 +19,38 @@ Without the app: `npm run convert -- https://example.com`
 | No account | 1 | locked | none |
 | Free (Google sign-in) | 3 in total | open | 1 design |
 | Starter, 99 taka | 5 per 30 days | open | all |
-| Plus, 299 taka | 10 per 30 days | open | all |
-| Pro, 1000 taka | 30 per 30 days | open | all |
+| Plus, 299 taka | 20 per 30 days | open | all |
+| Premium, 999 taka | unlimited, and whole websites | open | all |
+
+Premium can build a whole website: `src/site.js` finds the pages and shows pages with the same design (products, posts) once, up to 50 are built, one after another in the background, and one ZIP holds them all with working links. `node test/site.mjs` checks this.
 
 Limits and prices are in `src/plans.js`. The prices shown on the pages are in `web/public/landing/index.html` and `web/src/Account.jsx`.
 
 1. Copy `.env.example` to `.env`.
 2. Clerk: make an app at https://dashboard.clerk.com, switch on Google, copy both API keys into `.env`.
-3. Put your own Google address in `ADMIN_EMAIL`. That account has no limits and sees the designs made before accounts existed.
-4. bKash: put the merchant keys in `.env`. Keep `BKASH_MODE=sandbox` until a test payment works, then change it to `live`.
+3. Put your own Google address in `ADMIN_EMAIL`. That account has no limits. Folders made with `cli.js` or in local mode belong to no account and only show with `npm run start:local`.
+4. bKash: put your number in `BKASH_NUMBER`. Customers use Send Money and enter the transaction ID, and you approve it under **Payments** (only the owner sees that page). With merchant keys in `.env` payments become automatic. Keep `BKASH_MODE=sandbox` until a test payment works, then change it to `live`.
 5. Restart with `npm start`. The first lines say what is switched on.
 
 `npm run start:local` skips accounts and limits and only works on this computer.
 Accounts, downloads and payments are in `data/recode.db`. Back that folder up.
+
+## On a small server
+
+One page is built at a time, in its own low-priority process. Measured on one real page: about 1 GB at the peak with the small Chrome, 1.6 GB with the normal one. Between builds only the web server runs, about 100 MB.
+
+On Ubuntu or Debian with Node 22.13 or newer:
+
+```
+sudo useradd --system --home /opt/recode recode
+# copy the project to /opt/recode, without node_modules, data and output
+cd /opt/recode && sudo mkdir -p data output && sudo npm ci --omit=dev
+sudo PLAYWRIGHT_BROWSERS_PATH=/opt/recode/browsers npx playwright-core install --with-deps chromium-headless-shell
+sudo chown -R recode data output && sudo chown recode .env && sudo chmod 600 .env
+sudo cp deploy/recode.service /etc/systemd/system/ && sudo systemctl enable --now recode
+```
+
+Set `APP_URL` in `.env` to the https address. `deploy/nginx.conf` is an example for nginx. The memory and CPU limits are in `deploy/recode.service`.
 
 ## In the app
 
@@ -53,7 +72,8 @@ Results are kept in `output/`. Converting the same URL again makes a new folder,
 | `src/names.js` | Chooses readable class names |
 | `src/render.js` | Writes the HTML and CSS |
 | `src/refine.js` | Removes CSS without effect, corrects elements that differ |
-| `src/compare.js` | Pixel comparison |
+| `src/compare.js` | Pixel comparison, in bands of rows to save memory |
+| `src/build.js` | Runs each build in its own process |
 | `server.js`, `src/app.js` | The web server and its rules |
 | `src/plans.js`, `src/store.js` | Limits and prices, the database |
 | `src/auth.js`, `src/bkash.js` | Google sign-in through Clerk, bKash payments |

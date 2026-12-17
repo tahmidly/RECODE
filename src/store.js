@@ -15,8 +15,15 @@ export function openStore(file, now = Date.now) {
     CREATE TABLE IF NOT EXISTS payments (id TEXT PRIMARY KEY, owner TEXT NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, status TEXT NOT NULL,
       bkash_id TEXT UNIQUE, trx_id TEXT, created INTEGER NOT NULL, starts INTEGER, ends INTEGER);
     CREATE INDEX IF NOT EXISTS payments_owner ON payments (owner, status);
+    CREATE TABLE IF NOT EXISTS sites (id TEXT PRIMARY KEY, owner TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS sites_owner ON sites (owner, created);
+    CREATE TABLE IF NOT EXISTS site_pages (site TEXT NOT NULL, place INTEGER NOT NULL, url TEXT NOT NULL, status TEXT NOT NULL, name TEXT, error TEXT, PRIMARY KEY (site, place));
     DELETE FROM designs WHERE name IS NULL;
+    UPDATE site_pages SET status = 'stopped' WHERE status IN ('waiting', 'building');
   `);
+  // Payments sent by hand also keep the sender's number and who bought it.
+  const columns = db.prepare('PRAGMA table_info(payments)').all().map(c => c.name);
+  for (const c of ['sender', 'buyer']) if (!columns.includes(c)) db.exec(`ALTER TABLE payments ADD COLUMN ${c} TEXT`);
   const one = (sql, ...a) => db.prepare(sql).get(...a), all = (sql, ...a) => db.prepare(sql).all(...a), run = (sql, ...a) => db.prepare(sql).run(...a);
   const together = work => { db.exec('BEGIN IMMEDIATE'); try { const r = work(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
@@ -62,6 +69,26 @@ export function openStore(file, now = Date.now) {
       for (const d of all('SELECT id FROM designs WHERE owner = ?', guest)) if (allowance(who).left > 0) run('UPDATE designs SET owner = ?, created = ? WHERE id = ?', who.id, now(), d.id);
     }),
 
+    // ---------- Whole websites. A page is waiting, building, done, failed or stopped. ----------
+    newSite: (owner, { url, title, pages }) => together(() => {
+      const id = randomUUID();
+      run('INSERT INTO sites (id, owner, url, title, created) VALUES (?, ?, ?, ?, ?)', id, owner, url, title, now());
+      pages.forEach((p, i) => run(`INSERT INTO site_pages (site, place, url, status) VALUES (?, ?, ?, 'waiting')`, id, i, p));
+      return id;
+    }),
+    sites: owner => all('SELECT id, url, title, created FROM sites WHERE owner = ? ORDER BY created DESC', owner).map(s => ({ ...s, pages: all('SELECT url, status, name, error FROM site_pages WHERE site = ? ORDER BY place', s.id) })),
+    building: owner => !!one(`SELECT 1 x FROM site_pages p JOIN sites s ON s.id = p.site WHERE s.owner = ? AND p.status IN ('waiting', 'building')`, owner),
+    nextPage: site => one(`SELECT place, url FROM site_pages WHERE site = ? AND status = 'waiting' ORDER BY place LIMIT 1`, site),
+    beginPage: (site, place) => run(`UPDATE site_pages SET status = 'building' WHERE site = ? AND place = ? AND status = 'waiting'`, site, place).changes > 0,
+    pageDone: (site, place, owner, name) => together(() => {
+      run('INSERT INTO designs (id, owner, name, created) VALUES (?, ?, ?, ?)', randomUUID(), owner, name, now());
+      run(`UPDATE site_pages SET status = 'done', name = ?, error = NULL WHERE site = ? AND place = ?`, name, site, place);
+    }),
+    pageFailed: (site, place, error) => run(`UPDATE site_pages SET status = 'failed', error = ? WHERE site = ? AND place = ?`, error, site, place),
+    pageStopped: (site, place) => run(`UPDATE site_pages SET status = 'stopped' WHERE site = ? AND place = ?`, site, place),
+    stopSite: site => run(`UPDATE site_pages SET status = 'stopped' WHERE site = ? AND status = 'waiting'`, site),
+    resumeSite: site => run(`UPDATE site_pages SET status = 'waiting', error = NULL WHERE site = ? AND status IN ('failed', 'stopped')`, site),
+
     newPayment(owner, plan) {
       const id = randomUUID().replaceAll('-', '').slice(0, 20);
       run(`INSERT INTO payments (id, owner, plan, amount, status, created) VALUES (?, ?, ?, ?, 'new', ?)`, id, owner, plan.id, plan.price, now());
@@ -79,6 +106,19 @@ export function openStore(file, now = Date.now) {
       const starts = current && p.amount <= current.amount ? one(`SELECT max(ends) e FROM payments WHERE owner = ? AND status = 'paid'`, p.owner).e : now();
       run(`UPDATE payments SET status = 'paid', trx_id = ?, starts = ?, ends = ? WHERE id = ?`, trxId, starts, starts + DAYS * DAY, id);
     }),
-    payments: owner => all(`SELECT plan, amount, status, trx_id AS trx, created, starts, ends FROM payments WHERE owner = ? AND status IN ('paid', 'checking') ORDER BY created DESC LIMIT 50`, owner),
+    payments: owner => all(`SELECT plan, amount, status, trx_id AS trx, created, starts, ends FROM payments WHERE owner = ? AND status IN ('paid', 'checking', 'review', 'rejected') ORDER BY created DESC LIMIT 50`, owner),
+
+    // ---------- Payments sent by hand: the customer reports a transaction, the owner checks it. ----------
+    claim: (owner, plan, { trx, sender, buyer }) => together(() => {
+      if (one(`SELECT 1 x FROM payments WHERE owner = ? AND status = 'review'`, owner)) return 'waiting';
+      if (one(`SELECT 1 x FROM payments WHERE trx_id = ? AND status IN ('review', 'paid')`, trx)) return 'used';
+      run(`INSERT INTO payments (id, owner, plan, amount, status, trx_id, sender, buyer, created) VALUES (?, ?, ?, ?, 'review', ?, ?, ?, ?)`, randomUUID(), owner, plan.id, plan.price, trx, sender, buyer, now());
+      return 'ok';
+    }),
+    claims: () => all(`SELECT id, plan, amount, status, trx_id AS trx, sender, buyer, created FROM payments WHERE sender IS NOT NULL ORDER BY created DESC LIMIT 200`),
+    claimed: id => one('SELECT * FROM payments WHERE id = ? AND sender IS NOT NULL', id),
+    usedElsewhere: p => !!one(`SELECT 1 x FROM payments WHERE trx_id = ? AND id <> ? AND status IN ('review', 'paid')`, p.trx_id, p.id),
+    toCheck: () => one(`SELECT count(*) n FROM payments WHERE status = 'review'`).n,
+    reject: id => run(`UPDATE payments SET status = 'rejected' WHERE id = ? AND status = 'review'`, id),
   };
 }
