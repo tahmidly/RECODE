@@ -88,17 +88,18 @@ async function pictureOf(page, id) {
   } catch { return null; } finally { await alone.evaluate(e => e.remove()); }
 }
 
-export async function capture(browser, url, log, show = () => {}) {
+// want(part) tells if a part is still wanted. The answer can change while this runs.
+export async function capture(browser, url, log, show = () => {}, want = () => true) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true, serviceWorkers: 'block' });
   try {
-    return await run(context, url, log, show);
+    return await run(context, url, log, show, want);
   } catch (e) {
     await context.close();
     throw e;
   }
 }
 
-async function run(context, url, log, show) {
+async function run(context, url, log, show, want) {
   const page = await context.newPage();
   const files = new Map(), pending = [];
   page.on('response', r => {
@@ -158,14 +159,18 @@ async function run(context, url, log, show) {
   await pictures(data.nodes);
 
   // Everything that needs the desktop page comes before the first resize.
-  await captureScroll(page, data, log).catch(e => log(`Scroll behaviour skipped: ${e.message.split('\n')[0]}`));
-  log('Scrolling the original step by step');
-  data.scrollShots = await scrollShots(page).catch(() => []);
-  await captureFade(page, data, pictureOf).catch(() => {});
+  const effects = () => want('effects');
+  if (effects()) {
+    await captureScroll(page, data, log, effects).catch(e => effects() && log(`Scroll behaviour skipped: ${e.message.split('\n')[0]}`));
+    if (effects() && want('check')) { log('Scrolling the original step by step'); data.scrollShots = await scrollShots(page, null, () => effects() && want('check')).catch(() => []); }
+    if (effects()) await captureFade(page, data, pictureOf).catch(() => {});
+    if (!effects()) { data.behaviours = []; await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await page.waitForTimeout(700); }
+  }
 
   await relabel(page);
   const loose = await volatile(page), here = new Set(loose.here), ignore = new Set([...loose.added, ...data.baseIds.filter(i => !here.has(i))]);
   for (const w of WIDTHS.slice(1)) {
+    if (!want('sizes')) break;
     log(`Reading the page at ${w}px`);
     await setWidth(page, w);
     await scrollThrough(page);
@@ -175,12 +180,12 @@ async function run(context, url, log, show) {
     data.computed[w] = await page.evaluate(collectComputed);
     await pictures(data.widths[w].nodes);
   }
-  await findRanges(page, data, setWidth);
+  await findRanges(page, data, setWidth, !!data.widths);
   const { swapped } = mergeWidths(data, ignore);
   if (swapped) log(`Reading done: ${swapped} parts are different on small screens`);
   await setWidth(page, 1440);
   await relabel(page);
-  await captureReducedMotion(page, data).catch(() => {});
+  if (want('motion')) await captureReducedMotion(page, data).catch(() => {});
   await Promise.all(pending);
   data.wasLoaded = u => files.has(u);
   data.fetchFile = async u => {

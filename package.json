@@ -9,7 +9,9 @@
     "convert": "node cli.js",
     "test": "node test/run.js",
     "start:local": "node --disable-warning=ExperimentalWarning server.js --local",
-    "test:accounts": "node test/accounts.mjs"
+    "test:accounts": "node test/accounts.mjs",
+    "lint": "node web/node_modules/oxlint/bin/oxlint",
+    "test:lang": "node test/lang.mjs"
   },
   "dependencies": {
     "@clerk/backend": "^3.39.0",

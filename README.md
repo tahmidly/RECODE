@@ -7,7 +7,7 @@ Paste a page URL, get clean and editable HTML and CSS that looks like the origin
     cd RECODE
     npm start
 
-Open http://localhost:4600, paste a URL and press Convert page. The studio opens, shows progress, then the page beside its code. Most pages take up to two minutes.
+Open http://localhost:4600, press Get started, sign in with Google and paste a URL. The dashboard shows the build live, then the page next to the original, and the studio opens its code. Most pages take up to two minutes.
 Needs Node 22 or newer and Google Chrome. If packages are missing, run `npm install` once.
 
 Without the app: `npm run convert -- https://example.com`
@@ -16,11 +16,12 @@ Without the app: `npm run convert -- https://example.com`
 
 | | Designs | CSS | ZIP downloads |
 |---|---|---|---|
-| No account | 1 | locked | none |
-| Free (Google sign-in) | 3 in total | open | 1 design |
+| Free | 1 in total | open | 1 design |
 | Starter, 99 taka | 5 per 30 days | open | all |
-| Plus, 299 taka | 20 per 30 days | open | all |
+| Plus, 299 taka | 15 per 30 days | open | all |
 | Premium, 999 taka | unlimited, and whole websites | open | all |
+
+Building always needs a Google sign-in; the server refuses everybody else. Designs that visitors made before this rule stay readable in their browser and move into their account when they sign in.
 
 Premium can build a whole website: `src/site.js` finds the pages and shows pages with the same design (products, posts) once, up to 50 are built, one after another in the background, and one ZIP holds them all with working links. `node test/site.mjs` checks this.
 
@@ -34,6 +35,12 @@ Limits and prices are in `src/plans.js`. The prices shown on the pages are in `w
 
 `npm run start:local` skips accounts and limits and only works on this computer.
 Accounts, downloads and payments are in `data/recode.db`. Back that folder up.
+
+## Bangla and English
+
+The pages are written in English. `web/public/brand/lang.js` replaces every text with the Bangla one from `web/public/brand/bn.js`, also when the page changes, and the switch in the top bar changes the language at once. Visitors from Bangladesh start in Bangla.
+
+After adding or changing a text, add the exact English text and its translation to `words` in `bn.js`, or to `patterns` when it holds a number or a name. `npm run test:lang` lists every text that has no Bangla yet. `npm run lint` checks the code. Mark text that must never change, such as code or a person's name, with `translate="no"`.
 
 ## On a small server
 
@@ -51,6 +58,23 @@ sudo cp deploy/recode.service /etc/systemd/system/ && sudo systemctl enable --no
 ```
 
 Set `APP_URL` in `.env` to the https address. `deploy/nginx.conf` is an example for nginx. The memory and CPU limits are in `deploy/recode.service`.
+
+### Going live by itself
+
+On the server a timer looks at the `main` branch on GitHub every minute. A new version is first started on another port. Only when it answers, and no page is being built, it takes over. If it does not answer afterwards, the old version comes back by itself. `.env`, `data` and `output` are never touched, and the last five copies of `data` are in `/var/lib/recode-deploy`.
+
+```
+sudo install -m 755 deploy/recode-deploy.sh /usr/local/sbin/recode-deploy
+sudo cp deploy/recode-deploy.service deploy/recode-deploy.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now recode-deploy.timer
+journalctl -u recode-deploy     # what happened
+```
+
+The script itself is installed by hand, so a push can never change what runs as root. Build the pages (`cd web && npx vite build`) before a push: the server only copies `public/`.
+
+### Behind Cloudflare
+
+Styles, scripts, pictures and fonts may be kept for a year; their address changes with their content. Accounts, designs and downloads are never kept. Cloudflare does not keep pages by itself: add a cache rule for the address `/` (Eligible for cache, use the cache-control of the origin) to keep the landing page for five minutes.
 
 ## In the app
 
@@ -73,6 +97,7 @@ Results are kept in `output/`. Converting the same URL again makes a new folder,
 | `src/render.js` | Writes the HTML and CSS |
 | `src/refine.js` | Removes CSS without effect, corrects elements that differ |
 | `src/compare.js` | Pixel comparison, in bands of rows to save memory |
+| `src/queue.js` | The line: one build at a time, first come first served |
 | `src/build.js` | Runs each build in its own process |
 | `server.js`, `src/app.js` | The web server and its rules |
 | `src/plans.js`, `src/store.js` | Limits and prices, the database |
@@ -80,7 +105,7 @@ Results are kept in `output/`. Converting the same URL again makes a new folder,
 | `web/` | Landing page (plain HTML in `web/public/landing/`) and studio (React, Tailwind). After a change run `npm run build` in `web/` |
 | `public/` | Built from `web/`, do not edit by hand |
 
-`npm test` checks the converter offline. `npm run test:accounts` checks every account, limit and payment rule with stand-ins for Google and bKash.
+`npm test` checks the converter offline. `npm run test:accounts` checks every account, limit and payment rule with stand-ins for Google and bKash. `npm run test:lang` checks the Bangla texts.
 
 ## Limits
 

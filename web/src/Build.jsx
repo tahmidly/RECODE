@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Download, LoaderCircle, X } from 'lucide-react';
 import { api, cancelJob, followJob, host, runJob, startJob } from '@/lib/api';
+import { savedOptions } from '@/lib/options';
 import { cn } from '@/lib/utils';
-import { box, button, shortPath, Waiting } from './ui.jsx';
+import { asIs, box, button, shortPath, Waiting } from './ui.jsx';
 import { LiveBuild, PageList, partDone, Scores, widthsOf } from './Building.jsx';
 import Compare from './Compare.jsx';
 import NewBuild from './NewBuild.jsx';
@@ -11,12 +12,12 @@ import NewBuild from './NewBuild.jsx';
 function Choose({ found, busy, onBuild, onCancel }) {
   const main = found.pages.map(p => p.url), [picked, setPicked] = useState(() => new Set(main.slice(0, found.limit))), [open, setOpen] = useState(() => new Set()), none = !picked.size, tooMany = picked.size > found.limit;
   const toggle = set => url => set(old => { const next = new Set(old); if (!next.delete(url)) next.add(url); return next; }), flip = toggle(setPicked), fold = toggle(setOpen);
-  const tick = (url, inner) => <label className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3 pr-3 text-sm', inner ? 'pl-12 text-muted sm:pl-13' : 'pl-5 sm:pl-6')}><input type="checkbox" checked={picked.has(url)} onChange={() => flip(url)} className="size-4 shrink-0 accent-green" /><span className="truncate">{shortPath(url)}</span></label>;
+  const tick = (url, inner) => <label className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3 pr-3 text-sm', inner ? 'pl-12 text-muted sm:pl-13' : 'pl-5 sm:pl-6')}><input type="checkbox" checked={picked.has(url)} onChange={() => flip(url)} className="size-4 shrink-0 accent-green" /><span translate={asIs(url)} className="truncate">{shortPath(url)}</span></label>;
   return (
     <section aria-labelledby="choose" className={box}>
       <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:px-6">
         <div className="min-w-0">
-          <h2 id="choose" className="truncate font-medium">{main.length} {main.length === 1 ? 'page' : 'pages'} on {host(found.url)}</h2>
+          <h2 id="choose" className="truncate font-medium">{`${main.length} ${main.length === 1 ? 'page' : 'pages'} on ${host(found.url)}`}</h2>
           <p className="mt-1 text-sm text-muted">{found.pages.some(p => p.similar.length) ? 'Pages with the same design, such as products, are shown once.' : 'Untick the pages you do not need.'}</p>
         </div>
         {main.length > 1 && <button onClick={() => setPicked(new Set(none ? main.slice(0, found.limit) : []))} className="text-sm text-green hover:underline">{none ? 'Tick all' : 'Untick all'}</button>}
@@ -26,7 +27,7 @@ function Choose({ found, busy, onBuild, onCancel }) {
           <li key={url}>
             <div className="flex items-center hover:bg-white/5">
               {tick(url)}
-              {similar.length > 0 && <button onClick={() => fold(url)} aria-expanded={open.has(url)} className="flex shrink-0 items-center gap-1.5 py-3 pr-5 text-xs text-muted hover:text-ink sm:pr-6">{similar.length} similar<ChevronDown className={cn('size-4 transition-transform', open.has(url) && 'rotate-180')} aria-hidden="true" /></button>}
+              {similar.length > 0 && <button onClick={() => fold(url)} aria-expanded={open.has(url)} className="flex shrink-0 items-center gap-1.5 py-3 pr-5 text-xs text-muted hover:text-ink sm:pr-6">{`${similar.length} similar`}<ChevronDown className={cn('size-4 transition-transform', open.has(url) && 'rotate-180')} aria-hidden="true" /></button>}
             </div>
             {open.has(url) && <ul className="border-t border-line bg-black/20">{similar.map(u => <li key={u} className="flex hover:bg-white/5">{tick(u, true)}</li>)}</ul>}
           </li>
@@ -36,7 +37,7 @@ function Choose({ found, busy, onBuild, onCancel }) {
         <p role="status" className={cn('text-sm', tooMany ? 'text-destructive' : 'text-muted')}>{tooMany ? `One website can have up to ${found.limit} pages. Untick ${picked.size - found.limit}.` : 'One to two minutes per page. You can close this tab.'}</p>
         <div className="flex gap-2">
           <button onClick={onCancel} className={button}>Cancel</button>
-          <button disabled={none || tooMany || busy} onClick={() => onBuild(found.pages.flatMap(p => [p.url, ...p.similar]).filter(u => picked.has(u)))} className="btn-green inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-medium disabled:opacity-50">{busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}Build {picked.size} {picked.size === 1 ? 'page' : 'pages'}</button>
+          <button disabled={none || tooMany || busy} onClick={() => onBuild(found.pages.flatMap(p => [p.url, ...p.similar]).filter(u => picked.has(u)))} className="btn-green inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-medium disabled:opacity-50">{busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{`Build ${picked.size} ${picked.size === 1 ? 'page' : 'pages'}`}</button>
         </div>
       </div>
     </section>
@@ -61,7 +62,7 @@ export function Progress({ title, note, done, cancel, children }) {
   return (
     <section aria-labelledby="building" className={cn(box, 'overflow-hidden')}>
       <div className="flex items-center justify-between gap-4 p-5 sm:px-6">
-        <div className="min-w-0"><h2 id="building" className="truncate text-lg font-medium">{title}</h2>{note && <p className="mt-0.5 truncate text-sm text-muted">{note}</p>}</div>
+        <div className="min-w-0"><h2 id="building" translate="no" className="truncate text-lg font-medium">{title}</h2>{note && <p className="mt-0.5 truncate text-sm text-muted">{note}</p>}</div>
         <button disabled={busy} onClick={() => { setBusy(true); Promise.resolve(cancel()).finally(() => setBusy(false)); }} className={cn(button, 'shrink-0')}>{busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <X aria-hidden="true" />}Cancel</button>
       </div>
       <div role="progressbar" aria-label="Progress" aria-valuenow={Math.round(done)} aria-valuemin={0} aria-valuemax={100} className="h-1 bg-white/10"><div className="h-full bg-green transition-[width] duration-700" style={{ width: `${done}%` }} /></div>
@@ -70,11 +71,11 @@ export function Progress({ title, note, done, cancel, children }) {
   );
 }
 
-function BuildSite({ site, cancel }) {
+function BuildSite({ site, cancel, reload }) {
   const total = site.pages.length, over = site.pages.filter(p => p.status === 'done' || p.status === 'failed').length, { live } = site;
   return (
-    <Progress title={site.title} note={total > 1 ? `Page ${Math.min(over + 1, total)} of ${total}` : host(site.url)} done={((over + (live ? partDone(live.log) : 0)) / total) * 100} cancel={cancel}>
-      <LiveBuild key={live?.url || 'waiting'} url={live?.url || site.url} log={live?.log || []} picture={live?.picture} seconds={live?.seconds} />
+    <Progress title={site.title} note={total > 1 ? `Page ${Math.min(over + 1, total)} of ${total}` : host(site.url)} done={((over + (live ? partDone(live.log, live.off) : 0)) / total) * 100} cancel={cancel}>
+      <LiveBuild key={live?.url || 'waiting'} address={live && `/api/site/${site.id}`} onSkip={reload} off={live?.off} url={live?.url || site.url} log={live?.log || []} picture={live?.picture} seconds={live?.seconds} queue={site.queue} />
       {total > 1 && <PageList site={site} className="border-t border-line" />}
     </Progress>
   );
@@ -86,7 +87,7 @@ function Ready({ page, site, download, onAgain }) {
   return (
     <section aria-labelledby="ready">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0"><h2 id="ready" className="text-2xl font-medium tracking-tight">{heading}</h2><p className="mt-0.5 truncate text-sm text-muted">{host((site || page).url)}</p></div>
+        <div className="min-w-0"><h2 id="ready" className="text-2xl font-medium tracking-tight">{heading}</h2><p translate="no" className="mt-0.5 truncate text-sm text-muted">{host((site || page).url)}</p></div>
         <div className="flex flex-wrap gap-2">
           <button onClick={onAgain} className={button}>New build</button>
           {page && <a href={`/studio#${page.name}`} className={button}>Open in studio</a>}
@@ -94,7 +95,7 @@ function Ready({ page, site, download, onAgain }) {
         </div>
       </div>
       {page && <Compare page={page} className="aspect-[16/9] max-sm:aspect-[4/5]" />}
-      {page && <Scores list={widthsOf(page)} className="mt-5" />}
+      {page && (widthsOf(page).length ? <Scores list={widthsOf(page)} className="mt-5" /> : <p className="mt-4 text-sm text-muted">Not compared yet. Choose Measure in the studio to get a score.</p>)}
       {site && (total > 1 || done < total) && <div className={cn(box, 'mt-6 overflow-hidden')}><PageList site={site} /></div>}
     </section>
   );
@@ -105,11 +106,11 @@ function Recent({ projects, go }) {
   return (
     <section aria-labelledby="recent" className="mt-14">
       <div className="mb-4 flex items-baseline justify-between"><h2 id="recent" className="font-medium">Recent designs</h2><button onClick={() => go('designs')} className="text-sm text-muted hover:text-green">See all</button></div>
-      <ul className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-        {projects.slice(0, 3).map(p => (
-          <li key={p.name}><a href={`/studio#${p.name}`} className="group block">
+      <ul className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-3">
+        {projects.slice(0, 4).map((p, i) => (
+          <li key={p.name} className={i === 3 ? 'lg:hidden' : undefined}><a href={`/studio#${p.name}`} className="group block">
             <span className="block aspect-[16/10] overflow-hidden rounded-lg bg-white/5 ring-1 ring-line transition-shadow group-hover:ring-2 group-hover:ring-green"><img src={`${p.base}report/rebuilt-1440.png?${p.checked}`} alt="" loading="lazy" decoding="async" className="size-full object-cover object-top" /></span>
-            <span className="mt-3 block truncate text-sm font-medium">{p.title || p.name}</span><span className="block truncate text-sm text-muted">{host(p.url)}</span>
+            <span translate="no" className="mt-3 block truncate text-sm font-medium">{p.title || p.name}</span><span translate="no" className="block truncate text-sm text-muted">{host(p.url)}</span>
           </a></li>
         ))}
       </ul>
@@ -129,12 +130,12 @@ export default function Build({ me, sites, projects, reload, download, downloadS
   async function follow(id, url, seconds = 0) {
     if (seen.current.has(id)) return; seen.current.add(id);
     setPage({ id, url, seconds, log: [] }); setReady(null);
-    try { const r = await followJob(id, text => setPage(p => ({ ...p, log: [...p.log, text] })), picture => setPage(p => ({ ...p, picture }))); await reload(); setReady(r); } catch (e) { fail(e); await reload().catch(() => {}); }
+    try { const r = await followJob(id, text => setPage(p => ({ ...p, log: [...p.log, text] })), picture => setPage(p => ({ ...p, picture })), queue => setPage(p => ({ ...p, queue })), off => setPage(p => ({ ...p, off }))); await reload(); setReady(r); } catch (e) { fail(e); await reload().catch(() => {}); }
     setPage(null);
   }
   async function buildPage(url) {
     setError('');
-    try { await follow(await startJob('/api/convert', { url }), url); } catch (e) { if (e.reason) sessionStorage.setItem('recode-url', url); fail(e); } // goes on by itself after paying
+    try { const going = follow(await startJob('/api/convert', { url, options: savedOptions() }), url); reload().catch(() => {}); await going; } catch (e) { if (e.reason) sessionStorage.setItem('recode-url', url); fail(e); } // goes on by itself after paying
   }
   // A build that was started in another tab, or before a reload
   useEffect(() => { if (me.job) follow(me.job.id, me.job.url, me.job.seconds); }, [me.job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -154,7 +155,7 @@ export default function Build({ me, sites, projects, reload, download, downloadS
   function close() { sessionStorage.removeItem('recode-scan'); setFound(null); }
   async function buildSite(pages) {
     setBusy(true); setError('');
-    try { const { id } = await (await api('/api/site', { method: 'POST', body: JSON.stringify({ url: found.url, title: found.title, pages }) })).json(); await reload(); setLast(id); close(); scrollTo({ top: 0, behavior: 'instant' }); } catch (e) { fail(e, true); }
+    try { const { id } = await (await api('/api/site', { method: 'POST', body: JSON.stringify({ url: found.url, title: found.title, pages, options: savedOptions() }) })).json(); await reload(); setLast(id); close(); scrollTo({ top: 0, behavior: 'instant' }); } catch (e) { fail(e, true); }
     setBusy(false);
   }
   async function cancelSite() {
@@ -175,10 +176,10 @@ export default function Build({ me, sites, projects, reload, download, downloadS
       {step !== 'form' && <Steps names={path} now={{ page: 1, look: 0, choose: 1, site: 2, ready: path.length - 1 }[step]} />}
       {error && <p role="alert" className="mb-5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
       {step === 'form' && <NewBuild me={me} onSite={look} onPage={buildPage} plans={() => go('plans')} />}
-      {step === 'look' && <div className={cn(box, 'p-6 sm:p-7')}><Waiting text={line} /></div>}
+      {step === 'look' && <div className={box}><Waiting text={line} /></div>}
       {step === 'choose' && <Choose key={found.url} found={found} busy={busy} onBuild={buildSite} onCancel={close} />}
-      {step === 'page' && <Progress title={host(page.url)} done={partDone(page.log) * 100} cancel={() => cancelJob(page.id).catch(fail)}><LiveBuild key={page.id} {...page} /></Progress>}
-      {step === 'site' && <BuildSite site={current} cancel={cancelSite} />}
+      {step === 'page' && <Progress title={host(page.url)} done={partDone(page.log, page.off) * 100} cancel={() => cancelJob(page.id).catch(fail)}><LiveBuild key={page.id} {...page} address={`/api/jobs/${page.id}`} /></Progress>}
+      {step === 'site' && <BuildSite site={current} cancel={cancelSite} reload={reload} />}
       {step === 'ready' && <Ready page={result} site={ready ? null : finished} download={() => (ready ? download(ready) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} />}
       {step === 'form' && <Recent projects={projects} go={go} />}
     </div>

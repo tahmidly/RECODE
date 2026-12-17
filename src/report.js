@@ -3,13 +3,14 @@ import path from 'node:path';
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-export async function writeReport(dir, info, results, originals, scroll) {
+export async function writeReport(dir, info, results, originals, scroll, picture) {
   const folder = path.join(dir, 'report');
   await fs.mkdir(folder, { recursive: true });
   const match = {};
+  for (const [w, shot] of Object.entries(originals || {})) await fs.writeFile(path.join(folder, `original-${w}.png`), shot);
+  if (picture) await fs.writeFile(path.join(folder, 'rebuilt-1440.png'), picture); // not compared, but the lists show it
   for (const [w, r] of Object.entries(results)) {
     match[w] = r.match;
-    if (originals) await fs.writeFile(path.join(folder, `original-${w}.png`), originals[w]);
     await fs.writeFile(path.join(folder, `rebuilt-${w}.png`), r.shot);
     await fs.writeFile(path.join(folder, `diff-${w}.png`), r.diff);
   }
@@ -26,7 +27,7 @@ export async function writeReport(dir, info, results, originals, scroll) {
 <html lang="en"><head><meta charset="UTF-8"><title>Match report: ${esc(info.name)}</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;margin:32px;color:#1c2321}h2{margin:32px 0 4px}p{margin:0 0 12px;color:#5b6663}.row{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}figure{margin:0}figcaption{text-transform:capitalize;margin-bottom:6px}img{width:100%;border:1px solid #d5dcd9}</style></head>
 <body><h1>Match report</h1><p>${esc(info.url)}</p><p>Share of pixels that are the same in both screenshots. Red areas in the diff image are different. Magenta means one page is taller.</p>
-${rows}
+${rows || '<p>This build was made without comparing. Choose Measure in the studio to get the scores.</p>'}
 ${stops}</body></html>`);
   return meta;
 }

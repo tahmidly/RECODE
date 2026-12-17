@@ -1,0 +1,7 @@
+{
+  "plugins": ["react", "oxc", "import"],
+  "categories": { "correctness": "error" },
+  "env": { "browser": true, "node": true, "es2024": true },
+  "rules": { "react/set-state-in-effect": "off", "no-control-regex": "off" },
+  "ignorePatterns": ["public", "output", "data", "web/previous-landing", "test/fixture"]
+}

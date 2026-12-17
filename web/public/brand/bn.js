@@ -1,0 +1,245 @@
+// Every text of RECODE in Bangla. Left: the English text exactly as it is in the code. Right: Bangla.
+// A text that is missing here stays English. test/lang.mjs lists what is missing.
+window.recodeBangla = {
+  words: {
+    // Landing page, short texts
+    'Reads the whole page': 'পুরো পেজ পড়ে নেয়',
+    'It opens the page in Chrome, so it does not matter which tool made it.': 'পেজটি Chrome-এ ওপেন করে পড়া হয়। তাই ওয়েবসাইট যে প্ল্যাটফর্মেই তৈরি হোক, সমস্যা হয় না।',
+    'Gives clear names': 'পরিষ্কার নাম ব্যবহার করে',
+    'Sections, buttons and titles get names you understand.': 'Section, Button আর Title-এর নাম দেখেই কাজ বোঝা যায়।',
+    'Finds and fixes differences': 'পার্থক্য খুঁজে ঠিক করে',
+    'It compares the new page with the original and repairs what it can.': 'নতুন পেজ মূল পেজের সঙ্গে মিলিয়ে দেখা হয়। পার্থক্য পেলে ঠিক করার চেষ্টা করা হয়।',
+    'Difference found': 'পার্থক্য পাওয়া গেছে',
+    'Fixed': 'ঠিক করা হয়েছে',
+    'Paste a link. Get tidy HTML and CSS you can read and edit.': 'লিংক দিন, কয়েক মিনিটেই গোছানো HTML ও CSS কোড পেয়ে যান।',
+    'Nothing to install. It opens right in your browser.': 'কিছু ইনস্টল করতে হয় না, সরাসরি ব্রাউজারেই ওপেন হয়।',
+    'Code that is easy to read': 'কোড পড়তে সহজ, এডিট করতেও',
+    'Clear class names': 'Class-এর নাম দেখেই কাজ বোঝা যায়',
+    'A comment on every section': 'প্রতিটি Section-এ কমেন্ট লেখা থাকে',
+    'Phone and hover styles included': 'মোবাইল ভিউ আর Hover স্টাইলসহ',
+    'You only paste the link. RECODE does the rest.': 'আপনি শুধু লিংক দেবেন, বাকিটা RECODE করবে।',
+    'One page or the whole website.': 'একটি পেজ অথবা পুরো ওয়েবসাইট।',
+    'You see every step on your screen.': 'প্রতিটি ধাপ স্ক্রিনেই দেখা যায়।',
+    'Edit what you like, then download the ZIP.': 'দরকার হলে এডিট করুন, তারপর ZIP ফাইল নিন।',
+    'See how close it is on every screen size.': 'কোন Screen size-এ কতটুকু মিলেছে দেখে নিন।',
+    'Change the code and see it right away.': 'কোড বদলালে সঙ্গে সঙ্গে প্রিভিউ দেখা যায়।',
+    'Preview updated': 'প্রিভিউ আপডেট হয়েছে',
+    'One design is one page. A plan lasts 30 days.': 'একটি ডিজাইন মানে একটি পেজ। প্ল্যানের মেয়াদ ৩০ দিন।',
+    'Up to 50 pages per website': 'প্রতি ওয়েবসাইটে ৫০ পেজ পর্যন্ত',
+    'Give it a link and it turns the design of that page into HTML and CSS. One page or a whole website.': 'RECODE যেকোনো ওয়েবসাইটের ডিজাইন HTML ও CSS কোডে কনভার্ট করে। একটি পেজ বা পুরো ওয়েবসাইট, দুটোই করা যায়।',
+    'Links and hover effects work. Menus, sliders and forms look right, but you add your own script to make them run.': 'লিংক আর Hover effect কাজ করবে। Menu, Slider আর Form দেখতে ঠিক থাকবে, তবে চালু করতে নিজের script যোগ করতে হবে।',
+    'Most public websites. Pages behind a login do not work. Only use pages that are yours or that you may copy.': 'বেশির ভাগ পাবলিক ওয়েবসাইটই করা যায়। যেসব পেজে লগইন লাগে, সেগুলো হয় না। শুধু নিজের অথবা অনুমতি আছে এমন ওয়েবসাইট ব্যবহার করুন।',
+    'Yes. Only you see the designs in your account.': 'না। আপনার অ্যাকাউন্টের ডিজাইন শুধু আপনিই দেখতে পাবেন।',
+    'Pick a plan, send the money with bKash and enter the transaction ID. We check it and open your plan. Nothing renews by itself.': 'প্ল্যান বেছে নিয়ে বিকাশে সেন্ড মানি করুন, তারপর ট্রানজেকশন আইডি জমা দিন। যাচাই শেষে প্ল্যান চালু হয়ে যাবে। নিজে থেকে রিনিউ হয় না।',
+    // ---------- Landing page: top bar and hero ----------
+    'RECODE: turn any website into clean code': 'RECODE: যেকোনো ওয়েবসাইট বদলে যাক ক্লিন কোডে',
+    'RECODE home': 'RECODE হোম',
+    'How it works': 'যেভাবে কাজ করে', Features: 'সুবিধা', Pricing: 'মূল্য', FAQ: 'জিজ্ঞাসা', 'Open studio': 'Editor দেখুন', 'Build a page': 'পেজ তৈরি করুন', 'Sign in': 'লগইন', Menu: 'মেনু',
+    NEW: 'নতুন', 'Whole websites now work too': 'এখন পুরো ওয়েবসাইট একসঙ্গে কনভার্ট করা যায়',
+    'Turn any website': 'যেকোনো ওয়েবসাইট', into: 'বদলে যাক', 'clean code': 'ক্লিন কোডে',
+
+    'Page address': 'পেজের লিংক', 'Build page': 'পেজ তৈরি করুন', 'See how it works': 'কীভাবে কাজ করে',
+    'Get started': 'শুরু করুন', 'Free to start. 1 design, no card needed.': 'ফ্রি অ্যাকাউন্টে ১টি ডিজাইন করা যায়, কোনো কার্ড লাগে না।',
+    'Enter a full page address, for example example.com': 'সম্পূর্ণ লিংক লিখুন, যেমন example.com',
+
+    // ---------- Landing page: what you get ----------
+    'What you get': 'যা যা পাবেন', 'Just a folder.': 'পুরো ডিজাইনের', 'Open it and start.': 'সব ফাইল একসঙ্গে',
+
+
+
+
+
+
+    'Match with the original': 'মূল ডিজাইনের সঙ্গে মিল', Example: 'উদাহরণ', Wide: 'Wide', Desktop: 'Desktop', Tablet: 'Tablet', Phone: 'Mobile',
+    'Full report': 'বিস্তারিত রিপোর্ট',
+    'Works with sites made in': 'যেসব প্ল্যাটফর্মে তৈরি ওয়েবসাইট কনভার্ট করতে পারবেন',
+
+
+    // ---------- Landing page: three steps ----------
+    'Link in,': 'মাত্র তিন ধাপে', 'code out': 'পেয়ে যান পুরো কোড',
+    'Paste the link': 'ওয়েবসাইটের লিংক দিন',
+    'Watch it happen': 'কাজের অগ্রগতি দেখুন',
+    'Check it, take it': 'মিলিয়ে দেখে ডাউনলোড করুন',
+    Layout: 'Layout', Colours: 'রং', Images: 'ছবি', Fonts: 'Font', Hover: 'Hover', Scroll: 'Scroll',
+    'Compared at four sizes': 'চারটি Screen size-এ মেলানো', 'Compared while scrolling': 'Scroll করে মেলানো', 'Edited by you': 'আপনার নিজের এডিট',
+
+    // ---------- Landing page: how it is done ----------
+    'Under the hood': 'ভেতরে যা হয়', 'Not "Save as".': 'প্রতিটি পেজের কোড', 'Really rewritten.': 'নতুন করে লেখা হয়',
+
+
+
+    'How close the copy gets': 'মূল ডিজাইনের কতটা কাছাকাছি', Repaired: 'সংশোধনের পর', Start: 'শুরুতে', 'Illustration, not measured': 'শুধু বোঝানোর জন্য, প্রকৃত ফলাফল নয়',
+    Found: 'পাওয়া গেছে', Done: 'সম্পন্ন',
+
+
+    // ---------- Landing page: features ----------
+    'See it. Tweak it.': 'কোড দেখা ও এডিট করা', 'Make it yours.': 'সবই এক জায়গায়',
+    'Match report': 'মিলের রিপোর্ট',
+    'Live editor': 'লাইভ Editor',
+
+
+
+
+    Saved: 'সেভ হয়েছে', 'See pricing': 'মূল্য দেখুন',
+
+    // ---------- Landing page: uses ----------
+    Uses: 'ব্যবহার',
+
+
+
+
+
+    // ---------- Plans: landing page and dashboard ----------
+    'Start free.': 'ফ্রি দিয়ে শুরু করুন,', 'Pay when you need more.': 'প্রয়োজন হলে প্ল্যান নিন',
+    Free: 'ফ্রি', Starter: 'স্টার্টার', Plus: 'প্লাস', Premium: 'প্রিমিয়াম', Owner: 'মালিক',
+    'To try it out': 'প্রথমবার ব্যবহারের জন্য', 'For a landing page or two': 'অল্প কয়েকটি পেজের জন্য', 'For freelancers': 'ফ্রিল্যান্সারদের জন্য', 'For whole websites': 'পুরো ওয়েবসাইটের জন্য',
+    '/ no end date': '/ মেয়াদ নেই', '/ 30 days': '/ ৩০ দিন', '1 design': '১টি ডিজাইন', '5 designs': '৫টি ডিজাইন', '15 designs': '১৫টি ডিজাইন', Recommended: 'সেরা পছন্দ', 'Unlimited designs': 'আনলিমিটেড ডিজাইন',
+    'Edit the HTML and CSS': 'HTML ও CSS এডিট', 'Download as ZIP': 'ZIP ডাউনলোড', 'Download all of them': 'সব ডিজাইন ডাউনলোড',
+    'One ZIP with working links': 'সব পেজ এক ZIP ফাইলে',
+    'Start free': 'ফ্রি শুরু করুন', 'Choose Starter': 'স্টার্টার নিন', 'Choose Plus': 'প্লাস নিন', 'Choose Premium': 'প্রিমিয়াম নিন',
+    'Google sign-in': 'গুগল দিয়ে লগইন',
+
+    // ---------- Landing page: questions, closing, footer ----------
+    'Good questions,': 'আপনার প্রশ্ন,', 'straight answers': 'আমাদের উত্তর',
+    'What is RECODE?': 'RECODE কী?',
+
+
+
+    'Do buttons, forms and menus work?': 'বাটন, ফর্ম ও মেনু কি কাজ করবে?',
+
+    'Which websites work?': 'কোন ধরনের ওয়েবসাইট কনভার্ট করা যায়?',
+
+    'Is my work private?': 'আমার ডিজাইন কি অন্যরা দেখতে পাবে?',
+
+
+
+    'How do I pay?': 'পেমেন্ট করব কীভাবে?',
+
+    'Got a link?': 'আপনার প্রথম পেজটি', 'Let’s see its code.': 'এখনই কনভার্ট করুন', 'Any website, as code you can read.': 'ওয়েবসাইটের ডিজাইন থেকে HTML ও CSS কোড।', 'Payments by bKash': 'বিকাশে পেমেন্ট করা যায়', '© 2026 RECODE': '© ২০২৬ RECODE', 'Design: Skillgrove template by': 'ডিজাইন: Skillgrove টেমপ্লেট, বানিয়েছেন', 'Paste a page address': 'পেজের লিংক দিন', 'Back to top': 'ওপরে যান',
+
+    // ---------- Sign in ----------
+    'Sign in to RECODE': 'RECODE-এ লগইন করুন', 'HTML and CSS you can edit': 'HTML ও CSS এডিট করার সুবিধা', '1 ZIP download': '১টি ZIP ডাউনলোড', 'Continue with Google': 'গুগল দিয়ে লগইন করুন', 'Sign-in did not work': 'লগইন করা যায়নি', 'Signing you in': 'লগইন হচ্ছে',
+    'Google sign-in is not connected yet. Add the Clerk keys to the .env file.': 'গুগল লগইন এখনো চালু হয়নি। .env ফাইলে Clerk-এর কী যোগ করুন।',
+
+    // ---------- Build options, skipping ----------
+    Customize: 'Customize', 'Make it fast': 'Fast mode', 'Turned off parts make it faster': 'যা লাগবে না বন্ধ রাখুন, কাজ তাড়াতাড়ি হবে',
+    Animations: 'Animation', 'Parts that move or fade in': 'যেসব অংশ নড়ে বা ধীরে দেখা দেয়', Interactivity: 'Interaction', 'Hover effects and header on scroll': 'Hover effect, Scroll করলে Header-এর বদল',
+    'Phone and tablet': 'Mobile ও Tablet', 'Checks every screen size': 'সব Screen size দেখা হবে', 'Fixes differences, gives a score': 'অমিল ঠিক করে, Score দেখায়',
+    Skip: 'বাদ দিন', Skipped: 'বাদ', 'Skip to the design': 'বাকিটা বাদ, ডিজাইন দেখান', 'Almost ready': 'প্রায় হয়ে গেছে', 'See progress': 'অগ্রগতি দেখুন',
+    'Not compared yet. Choose Measure in the studio to get a score.': 'এখনো Compare করা হয়নি। Editor-এ “Compare” চাপলে Score পাবেন।', 'Not compared yet. Choose Measure to get a score.': 'এখনো Compare করা হয়নি। “Compare” চাপলে Score পাবেন।',
+    'That step cannot be skipped.': 'এই ধাপটি বাদ দেওয়া যায় না।', 'This page is not being built right now.': 'এই পেজের কাজ এখন চলছে না।',
+
+    // ---------- Managing designs ----------
+    Edit: 'এডিট', 'Edit in studio': 'Editor-এ ওপেন করুন', Rename: 'নাম বদলান', Delete: 'ডিলিট করুন', 'Build again': 'আবার তৈরি করুন', 'Open the original': 'মূল ওয়েবসাইট দেখুন', More: 'আরও', 'Show more': 'আরও দেখুন',
+    Websites: 'ওয়েবসাইট', Trash: 'Trash', Order: 'কোনটি আগে', 'Newest first': 'নতুন আগে', 'Oldest first': 'পুরোনো আগে', 'Nothing here yet.': 'এখানে এখনো কিছু নেই।', Clear: 'বাছাই তুলে দিন', 'Select all': 'সব বাছাই করুন',
+    'Delete this design?': 'ডিজাইনটি ডিলিট করবেন?', 'It stays in the trash for 30 days. Deleting does not give back a used design.': '৩০ দিন Trash-এ থাকবে। তবে ডিলিট করলেও ডিজাইনটি ব্যবহৃত হিসেবেই ধরা হবে।', 'Design deleted': 'ডিজাইন ডিলিট হয়েছে', Undo: 'ফিরিয়ে আনুন', 'Keep it': 'থাক',
+    'Loading the trash': 'Trash লোড হচ্ছে', 'The trash is empty.': 'Trash খালি।', Restore: 'ফিরিয়ে আনুন', 'Delete for good': 'একেবারে মুছুন', 'Delete for good?': 'একেবারে মুছে ফেলবেন?', 'The HTML, CSS and images are removed. This cannot be undone.': 'HTML, CSS আর ছবি সব মুছে যাবে। আর ফেরত আনা যাবে না।',
+    'Enter a name.': 'একটি নাম লিখুন।', 'Opening the design': 'ডিজাইন ওপেন হচ্ছে', 'This website is being built. Cancel the build first.': 'ওয়েবসাইটটির কাজ চলছে। আগে সেটি বাতিল করুন।', 'Sign in with Google to manage your designs.': 'ডিজাইন গুছিয়ে রাখতে গুগল দিয়ে লগইন করুন।',
+    'This page is part of a website. Delete the website instead.': 'পেজটি একটি ওয়েবসাইটের অংশ। পুরো ওয়েবসাইটটি ডিলিট করুন।', 'This design belongs to another account.': 'ডিজাইনটি অন্য অ্যাকাউন্টের।',
+
+    // ---------- Dashboard ----------
+    Dashboard: 'ড্যাশবোর্ড', Build: 'তৈরি করুন', Designs: 'আমার ডিজাইন', Plan: 'প্ল্যান', Payments: 'পেমেন্ট', Account: 'অ্যাকাউন্ট', 'New build': 'নতুন ডিজাইন', 'Sign out': 'লগআউট', 'See plans': 'প্ল্যান দেখুন', 'No limits': 'কোনো লিমিট নেই', Building: 'তৈরি হচ্ছে', Loading: 'লোড হচ্ছে',
+    'Loading your account': 'অ্যাকাউন্ট লোড হচ্ছে', 'Loading your designs': 'ডিজাইন লোড হচ্ছে', 'Loading payments': 'পেমেন্টের তালিকা লোড হচ্ছে', 'Your name and picture come from Google.': 'নাম ও ছবি আপনার গুগল অ্যাকাউন্ট থেকে নেওয়া।',
+    'Whole website': 'পুরো ওয়েবসাইট', 'Only this link': 'শুধু এই পেজ', 'Website address': 'ওয়েবসাইটের লিংক', 'Paste a website address': 'ওয়েবসাইটের লিংক দিন', 'What to build': 'কী তৈরি করবেন', 'Find pages': 'পেজ খুঁজুন', 'Enter a full address, for example example.com': 'সম্পূর্ণ লিংক লিখুন, যেমন example.com',
+    Steps: 'ধাপ', Address: 'লিংক', 'Choose pages': 'পেজ বাছাই', Ready: 'সম্পন্ন', Progress: 'অগ্রগতি', Cancel: 'বাতিল করুন', Starting: 'শুরু হচ্ছে', 'Tick all': 'সব নির্বাচন করুন', 'Untick all': 'সব বাদ দিন',
+    'Pages with the same design, such as products, are shown once.': 'একই ডিজাইনের একাধিক পেজ থাকলে একটি দেখানো হয়েছে, যেমন প্রোডাক্ট পেজ।', 'Untick the pages you do not need.': 'যেসব পেজ লাগবে না, সেগুলোর টিক তুলে দিন।', 'One to two minutes per page. You can close this tab.': 'প্রতিটি পেজে এক থেকে দুই মিনিট লাগে। ট্যাব বন্ধ করলেও কাজ চলবে।',
+    'Your page is ready': 'পেজ তৈরি হয়ে গেছে', 'Your website is ready': 'ওয়েবসাইট তৈরি হয়ে গেছে', 'No page could be built': 'কোনো পেজ তৈরি করা যায়নি', 'Open in studio': 'Editor-এ ওপেন করুন', 'Download ZIP': 'ZIP ডাউনলোড করুন', 'Recent designs': 'সর্বশেষ ডিজাইন', 'See all': 'সব দেখুন', 'Home page': 'হোম পেজ',
+    'You are next': 'এরপরই আপনার কাজ শুরু হবে', 'Waiting for its turn': 'সিরিয়ালের অপেক্ষায়', 'The page appears here when it has opened': 'পেজ ওপেন হলে এখানে দেখা যাবে',
+    'Open the page': 'পেজ ওপেন করা', 'Read the desktop design': 'Desktop ডিজাইন দেখা', 'Watch it scroll': 'Scroll করে দেখা', 'Read the other screen sizes': 'Mobile ও Tablet ডিজাইন দেখা', 'Write clean code': 'কোড লেখা', 'Compare with the original': 'Original-এর সঙ্গে Compare',
+    Waiting: 'অপেক্ষমাণ', Stopped: 'বন্ধ করা হয়েছে', Failed: 'ব্যর্থ', Open: 'ওপেন', Website: 'ওয়েবসাইট', Page: 'পেজ', Name: 'নাম', Type: 'ধরন', Pages: 'পেজ', Date: 'তারিখ', Actions: 'অপশন', '1 page': '১টি পেজ', 'Build the missing pages': 'বাকি পেজ তৈরি করুন', 'Some pages failed': 'কিছু পেজ তৈরি হয়নি',
+    'No designs yet': 'এখনো কোনো ডিজাইন তৈরি করেননি', 'Every page and website you build is listed here.': 'আপনার তৈরি করা সব পেজ ও ওয়েবসাইট এখানে থাকবে।', 'Search designs': 'ডিজাইন খুঁজুন', 'Search by name or address': 'নাম বা লিংক দিয়ে খুঁজুন', Built: 'তৈরির সময়', 'Time needed': 'সময় লেগেছে', 'Match while scrolling': 'Scroll-এ মিল',
+    Original: 'মূল', Rebuilt: 'তৈরি করা', 'Compare the original with the rebuilt page': 'মূল ও তৈরি করা পেজ মিলিয়ে দেখুন', 'The page as it opens': 'পেজ ওপেন হওয়ার সময়', 'Original on a desktop': 'Desktop-এ মূল পেজ', 'Rebuilt page': 'তৈরি করা পেজ',
+    Plans: 'প্ল্যান', Downloads: 'ডাউনলোড', 'Whole websites': 'পুরো ওয়েবসাইট', '30 days': '৩০ দিন', Pay: 'পেমেন্ট', '1 in total': 'মোট ১টি', Unlimited: 'আনলিমিটেড', All: 'সব', No: 'নেই', 'Up to 50 pages': 'সর্বোচ্চ ৫০ পেজ', 'Your plan': 'বর্তমান প্ল্যান', Chosen: 'নির্বাচিত', 'Opens soon': 'শিগগিরই চালু হবে', 'Add 30 more days': 'আরও ৩০ দিন বাড়ান',
+    'You own RECODE, so everything is open for you. Customers can pay once BKASH_NUMBER is in the .env file.': 'আপনি RECODE-এর মালিক, তাই সব সুবিধা চালু আছে। .env ফাইলে BKASH_NUMBER দিলে গ্রাহকেরা পেমেন্ট করতে পারবেন।',
+
+    // ---------- Payments ----------
+    'Payment received. Your plan is ready.': 'পেমেন্ট সফল হয়েছে। আপনার প্ল্যান চালু আছে।', 'bKash is still confirming your payment. Reload this page in a minute. Do not pay again.': 'বিকাশ থেকে পেমেন্ট নিশ্চিত হতে একটু সময় লাগছে। এক মিনিট পর পেজটি রিলোড করুন, আবার পেমেন্ট করবেন না।', 'You cancelled the payment. Nothing was charged.': 'আপনি পেমেন্ট বাতিল করেছেন। কোনো টাকা কাটা হয়নি।', 'The payment did not go through. You can try again.': 'পেমেন্ট সফল হয়নি। আবার চেষ্টা করুন।',
+    'Being checked': 'যাচাই চলছে', 'Not found in bKash. Check the transaction ID and submit it again.': 'বিকাশে এই পেমেন্ট পাওয়া যায়নি। ট্রানজেকশন আইডি দেখে আবার জমা দিন।', 'bKash is confirming it': 'বিকাশ থেকে নিশ্চিত হচ্ছে',
+    '1. Send the money': '১. টাকা পাঠান', 'In the bKash app, choose Send Money.': 'বিকাশ অ্যাপ থেকে সেন্ড মানি করুন।', 'bKash number': 'বিকাশ নম্বর', Amount: 'টাকার পরিমাণ', Copy: 'কপি', Copied: 'কপি হয়েছে', Transaction: 'ট্রানজেকশন', from: 'নম্বর', 'Copy bkash number': 'বিকাশ নম্বর কপি করুন', 'Copy amount': 'টাকার পরিমাণ কপি করুন', '2. Tell us about the payment': '২. পেমেন্টের তথ্য দিন', 'Number you paid from': 'যে নম্বর থেকে টাকা পাঠিয়েছেন', 'Transaction ID': 'ট্রানজেকশন আইডি', 'From the bKash message': 'বিকাশের মেসেজে পাবেন', 'Submit payment': 'জমা দিন', Close: 'বন্ধ করুন',
+    'Find each transaction in your bKash app before you approve it.': 'অ্যাপ্রুভ করার আগে প্রতিটি ট্রানজেকশন আপনার বিকাশ অ্যাপে মিলিয়ে নিন।', Approve: 'অ্যাপ্রুভ করুন', Reject: 'বাতিল করুন', Approved: 'অ্যাপ্রুভ হয়েছে', Rejected: 'বাতিল হয়েছে', Checked: 'যাচাই করা হয়েছে', 'No payments to check.': 'যাচাই করার মতো কোনো পেমেন্ট নেই।',
+
+    // ---------- Windows that ask for an account or a plan ----------
+    Unlock: 'আনলক', 'Get Premium': 'প্রিমিয়াম নিন', 'Choose a plan': 'প্ল্যান বেছে নিন', 'Sign in to unlock': 'লগইন করুন', 'See Premium': 'প্রিমিয়াম দেখুন', 'See plans from ৳99': '৳৯৯ থেকে প্ল্যান দেখুন',
+    'You have used your free download. Pick a plan to download every design.': 'ফ্রি ডাউনলোড ব্যবহার হয়ে গেছে। আরও ডিজাইন ডাউনলোড করতে একটি প্ল্যান নিন।', 'Downloading a whole website is part of Premium.': 'পুরো ওয়েবসাইট ডাউনলোড করতে প্রিমিয়াম প্ল্যান লাগবে।', 'A free account lets you download one design as a ZIP, with HTML, CSS, images and fonts.': 'ফ্রি অ্যাকাউন্টে একটি ডিজাইন ZIP ফাইলে ডাউনলোড করা যায়। HTML, CSS, ছবি ও ফন্ট সবই থাকে।', 'The stylesheet is ready. A free Google sign-in opens it, and this design stays yours.': 'CSS ফাইল তৈরি আছে। দেখতে গুগল দিয়ে লগইন করুন, ডিজাইনটি আপনার অ্যাকাউন্টে সেভ হয়ে যাবে।',
+
+    // ---------- Studio ----------
+    'Screen width': 'Screen size', Difference: 'পার্থক্য', 'What to show': 'কোনটি দেখবেন', File: 'ফাইল', Locked: 'লক করা', Preview: 'প্রিভিউ', Code: 'কোড', 'Converted pages': 'আমার পেজ', Measure: 'Compare', 'Compare with the original again': 'মূল ডিজাইনের সঙ্গে আবার মেলান', Save: 'সেভ করুন', 'Not saved yet': 'সেভ করা হয়নি',
+    'Measuring your version': 'আপনার এডিট করা পেজ যাচাই হচ্ছে', 'Scores updated for your version': 'নতুন Score দেওয়া হয়েছে', 'You have unsaved edits. Open another page and lose them?': 'কিছু পরিবর্তন সেভ করা হয়নি। অন্য পেজ ওপেন করলে সেগুলো মুছে যাবে। তবু ওপেন করবেন?', 'Preview of the HTML. Sign in with Google to edit it and open the CSS.': 'এখানে শুধু HTML দেখা যাচ্ছে। এডিট করতে ও CSS দেখতে গুগল দিয়ে লগইন করুন।',
+
+    // ---------- What the builder reports ----------
+    'Opening the page in Chrome': 'Chrome-এ পেজ ওপেন হচ্ছে', 'Scrolling to load images and fonts': 'ছবি ও Font লোড হচ্ছে', 'Reading layout and styles': 'Layout ও Style পড়া হচ্ছে', 'Taking the original screenshot at 1440px': 'মূল পেজের স্ক্রিনশট নেওয়া হচ্ছে', 'Recording what the header does while scrolling': 'Scroll করলে Header কীভাবে বদলায় দেখা হচ্ছে', 'Scrolling the original step by step': 'মূল পেজ Scroll করে দেখা হচ্ছে', 'Cleaning the structure': 'অপ্রয়োজনীয় অংশ বাদ দেওয়া হচ্ছে', 'Saving images and fonts': 'ছবি ও Font সেভ হচ্ছে', 'Writing HTML and CSS': 'HTML ও CSS লেখা হচ্ছে', 'Removing CSS that has no effect': 'অপ্রয়োজনীয় CSS বাদ দেওয়া হচ্ছে', 'Comparing with the original': 'মূল পেজের সঙ্গে মেলানো হচ্ছে', 'No further improvement, keeping the previous version': 'আগের ভার্সনটিই রাখা হচ্ছে', 'Saving files': 'ফাইল সেভ হচ্ছে', 'Comparing while scrolling': 'Scroll করে মেলানো হচ্ছে', 'Comparing your version with the original': 'আপনার এডিট করা পেজ মূল পেজের সঙ্গে মেলানো হচ্ছে', 'Opening the first page': 'প্রথম পেজ ওপেন হচ্ছে', 'Reading the sitemap': 'ওয়েবসাইটের পেজের তালিকা দেখা হচ্ছে',
+
+    // ---------- Messages when something does not work ----------
+    Cancelled: 'বাতিল করা হয়েছে', 'The build stopped unexpectedly. Try again.': 'কোনো কারণে কাজটি বন্ধ হয়ে গেছে। আবার চেষ্টা করুন।', 'This search was replaced by a newer one.': 'নতুন করে খোঁজা শুরু হয়েছে।', 'Lost contact with RECODE. Check that the server is still running.': 'সার্ভারের সঙ্গে সংযোগ বিচ্ছিন্ন হয়েছে। একটু পর আবার চেষ্টা করুন।', 'Could not load your account': 'অ্যাকাউন্ট লোড করা যায়নি',
+    'All pages must be on the same website.': 'সব পেজ একই ওয়েবসাইটের হতে হবে।', 'Choose at least one page.': 'অন্তত একটি পেজ নির্বাচন করুন।', 'Enter an http or https address.': 'http বা https দিয়ে শুরু হওয়া লিংক দিন।', 'Enter the 11-digit bKash number you paid from.': 'যে বিকাশ নম্বর থেকে টাকা পাঠিয়েছেন, সেই ১১ সংখ্যার নম্বর লিখুন।', 'Enter the transaction ID from the bKash message, for example 9C71A2B3DE.': 'বিকাশের মেসেজে পাওয়া ট্রানজেকশন আইডি লিখুন, যেমন 9C71A2B3DE।', 'Only public websites can be converted.': 'শুধু সবার জন্য উন্মুক্ত ওয়েবসাইট কনভার্ট করা যায়।', 'Request could not be read': 'তথ্য পাওয়া যায়নি, আবার চেষ্টা করুন', 'That is not a valid URL.': 'লিংকটি সঠিক নয়।', 'That website could not be found.': 'এই ওয়েবসাইটটি খুঁজে পাওয়া যায়নি।',
+    'Sign in with Google to build a page.': 'পেজ তৈরি করতে গুগল দিয়ে লগইন করুন।', 'Something went wrong. Try again.': 'কোনো একটি সমস্যা হয়েছে। আবার চেষ্টা করুন।', Forbidden: 'অনুমতি নেই', 'Sign in with Google to build a whole website.': 'পুরো ওয়েবসাইট তৈরি করতে গুগল দিয়ে লগইন করুন।', 'Sign in with Google to choose a plan.': 'প্ল্যান নিতে গুগল দিয়ে লগইন করুন।', 'Sign in with Google to download.': 'ডাউনলোড করতে গুগল দিয়ে লগইন করুন।', 'Sign in with Google to measure your version.': 'যাচাই করতে গুগল দিয়ে লগইন করুন।', 'Sign in with Google to open the CSS.': 'CSS দেখতে গুগল দিয়ে লগইন করুন।', 'Sign in with Google to save changes.': 'পরিবর্তন সেভ করতে গুগল দিয়ে লগইন করুন।', 'Building every page of a website is part of Premium.': 'পুরো ওয়েবসাইট তৈরি করতে প্রিমিয়াম প্ল্যান লাগবে।', 'You have used all the designs in your plan for this month.': 'এই মাসের সব ডিজাইন ব্যবহার হয়ে গেছে।',
+    'Job not found': 'কাজটি খুঁজে পাওয়া যায়নি', 'Not found': 'পাওয়া যায়নি', 'Payment not found': 'পেমেন্টটি খুঁজে পাওয়া যায়নি', 'That plan does not exist.': 'এই প্ল্যানটি নেই।', 'No page of this website is ready yet.': 'এই ওয়েবসাইটের কোনো পেজ এখনো তৈরি হয়নি।', 'This transaction ID was already used.': 'এই ট্রানজেকশন আইডি আগে ব্যবহার করা হয়েছে।', 'This transaction was already used for another payment.': 'এই ট্রানজেকশন আইডি অন্য একটি পেমেন্টে ব্যবহার করা হয়েছে।', 'You already have a build running. Wait until it is done, or cancel it.': 'আপনার একটি কাজ এখনো চলছে। শেষ হওয়া পর্যন্ত অপেক্ষা করুন অথবা সেটি বাতিল করুন।', 'Your last payment is still being checked.': 'আপনার আগের পেমেন্ট এখনো যাচাই করা হচ্ছে।', 'Request is too large': 'ফাইলের আকার বেশি বড়', 'bKash could not start the payment. Try again in a minute.': 'বিকাশ পেমেন্ট শুরু করা যায়নি। এক মিনিট পর আবার চেষ্টা করুন।', 'Too many people are waiting right now. Try again in a few minutes.': 'এই মুহূর্তে অনেকে অপেক্ষায় আছেন। কয়েক মিনিট পর আবার চেষ্টা করুন।', 'bKash payment is not connected yet.': 'বিকাশ পেমেন্ট এখনো চালু হয়নি।',
+    Jan: 'জানুয়ারি', Feb: 'ফেব্রুয়ারি', Mar: 'মার্চ', Apr: 'এপ্রিল', May: 'মে', Jun: 'জুন', Jul: 'জুলাই', Aug: 'আগস্ট', Sep: 'সেপ্টেম্বর', Sept: 'সেপ্টেম্বর', Oct: 'অক্টোবর', Nov: 'নভেম্বর', Dec: 'ডিসেম্বর',
+  },
+
+  // Texts with a number, a name or a date inside. $1 is the first part in brackets, also in Bangla.
+  patterns: [
+    [/^(.+) \| RECODE$/, '$1 | RECODE'],
+    [/^(\d+) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec) (\d{4})$/, '$1 $2 $3'],
+    [/^(\d+ \w+ \d{4}), (\d\d:\d\d)$/, '$1, $2'],
+    [/^(\d+ \w+ \d{4}) to (\d+ \w+ \d{4})$/, '$1 থেকে $2'],
+    [/^Until (.+)$/, '$1 পর্যন্ত'],
+    [/^(\d+) of (\d+) designs? left$/, '$2টির মধ্যে $1টি ডিজাইন বাকি আছে'],
+    [/^\. $/, '। '],
+    [/^(\w+) plan$/, '$1 প্ল্যান'],
+    [/^You have used (\d+) of (\d+) designs\.$/, '$2টি ডিজাইনের মধ্যে $1টি ব্যবহার করেছেন।'],
+    [/^(\w+) ends on (.+)\. It does not renew by itself\.$/, '$1 প্ল্যানের মেয়াদ $2 পর্যন্ত। নিজে থেকে রিনিউ হবে না।'],
+    [/^You have used every design in your (\w+) plan\.$/, '$1 প্ল্যানের সব ডিজাইন ব্যবহার হয়ে গেছে।'],
+    [/^You have used your free design\.$/, 'ফ্রি ডিজাইনটি ব্যবহার হয়ে গেছে।'],
+    [/^We are checking your payment of ৳(\d+), transaction (\S+)\. (\w+) opens when it is confirmed\.$/, (m, t, d) => `আপনার ৳${d(m[1])} টাকার পেমেন্ট (ট্রানজেকশন আইডি ${m[2]}) যাচাই করা হচ্ছে। নিশ্চিত হলে ${t(m[3])} প্ল্যান চালু হবে।`],
+    [/^Pay ৳(\d+) with bKash$/, 'বিকাশে ৳$1 পেমেন্ট করুন'],
+    [/^Pay for (\w+)$/, '$1 প্ল্যানের পেমেন্ট'],
+    [/^৳(\d+) for (\w+)$/, '$2 প্ল্যান, ৳$1'],
+    [/^Removed for good (\d+) days after deleting\.$/, 'ডিলিট করার $1 দিন পর একেবারে মুছে যায়।'],
+    [/^(\d+) off$/, '$1টি বন্ধ'],
+    [/^(\d+) selected$/, '$1টি বাছাই করা হয়েছে'],
+    [/^Delete (\d+) designs\?$/, '$1টি ডিজাইন ডিলিট করবেন?'],
+    [/^(\d+) designs deleted$/, '$1টি ডিজাইন ডিলিট হয়েছে'],
+    [/^Select (.+)$/, m => `${m[1]} বাছাই করুন`],
+    [/^More for (.+)$/, m => `${m[1]}, আরও অপশন`],
+    [/^Step (\d+) of (\d+)$/, 'ধাপ $1 / $2'],
+    [/^Page (\d+) of (\d+)$/, 'পেজ $1 / $2'],
+    [/^(\d+) builds ahead of you$/, 'আপনার আগে আরও $1টি কাজ আছে'],
+    [/^Starts in about (\d+) minutes?\. You can close this tab\.$/, 'প্রায় $1 মিনিট পর শুরু হবে। চাইলে ট্যাব বন্ধ করতে পারেন।'],
+    [/^(\d+) of (\d+) pages are ready$/, '$2টির মধ্যে $1টি পেজ তৈরি হয়েছে'],
+    [/^(\d+) pages? on (.+)$/, (m, t, d) => `${m[2]}-এ ${d(m[1])}টি পেজ পাওয়া গেছে`],
+    [/^(\d+) similar$/, 'একই রকম আরও $1টি'],
+    [/^Build (\d+) pages?$/, '$1টি পেজ তৈরি করুন'],
+    [/^(\d+) pages$/, '$1টি পেজ'],
+    [/^(\d+) of (\d+) pages?$/, '$2টির মধ্যে $1টি পেজ'],
+    [/^One website can have up to (\d+) pages\. Untick (\d+)\.$/, 'একটি ওয়েবসাইটে সর্বোচ্চ $1টি পেজ নেওয়া যায়। $2টি পেজ বাদ দিন।'],
+    [/^One website can have up to (\d+) pages\.$/, 'একটি ওয়েবসাইটে সর্বোচ্চ $1টি পেজ নেওয়া যায়।'],
+    [/^Premium finds the pages of (\S+) and builds them for you, up to (\d+) per website\.$/, (m, t, d) => `প্রিমিয়াম প্ল্যানে ${m[1]}-এর সব পেজ একসঙ্গে তৈরি করা যায়, প্রতি ওয়েবসাইটে সর্বোচ্চ ${d(m[2])}টি।`],
+    [/^(\d+) seconds$/, '$1 সেকেন্ড'],
+    [/^(\d+) min (\d+) s$/, '$1 মিনিট $2 সেকেন্ড'],
+    [/^No design matches “(.*)”\.$/, (m) => `“${m[1]}” নামে কোনো ডিজাইন নেই।`],
+    [/^(\d+)px wide$/, m => `${m[1]}px চওড়া`],
+    [/^match at (\d+)px$/, m => `মিল, ${m[1]}px-এ`],
+    [/^while scrolling$/, 'মিল, Scroll করার সময়'],
+    [/^(Original|Rebuilt|Difference) at (\d+)px$/, (m, t) => `${m[2]}px-এ ${t(m[1])}`],
+    [/^(The page as it opens|Original on a desktop|Original at \d+px|Rebuilt page), (\S+)$/, (m, t) => `${t(m[1])}, ${m[2]}`],
+    [/^(Wide|Desktop|Tablet|Phone), ([\d.]+)% match$/, '$1, $2% মিল'],
+    [/^Original at (\d+)px$/, m => `${m[1]}px-এ মূল পেজ`],
+    [/^Reading the page at (\d+)px$/, m => `${m[1]}px-এ পেজ দেখা হচ্ছে`],
+    [/^Reading done: (\d+) parts are different on small screens$/, 'ছোট Screen-এ $1টি অংশ আলাদা পাওয়া গেছে'],
+    [/^Removed (\d+) unneeded declarations$/, '$1টি অপ্রয়োজনীয় লাইন বাদ দেওয়া হয়েছে'],
+    [/^Repair pass (\d+): (\d+) corrections$/, '$2টি পার্থক্য ঠিক করা হয়েছে'],
+    [/^Looking for more pages, (\d+) found$/, 'পেজ খোঁজা হচ্ছে, এখন পর্যন্ত $1টি পাওয়া গেছে'],
+    [/^Match: (\d.+)$/, (m, t, d) => `মিল: ${m[1].split(', ').map(p => { const [w, s] = p.split('px '); return `${{ 1440: 'Desktop', 1920: 'Wide', 768: 'Tablet', 390: 'Mobile' }[w]} ${d(s)}`; }).join(', ')}`],
+    [/^Scroll behaviour skipped: .*$/, () => 'Scroll effect কপি করা যায়নি'],
+    [/^Could not save: (.+)$/, 'সেভ করা যায়নি: $1'],
+    [/^Could not open the page: .*$/, () => 'পেজটি ওপেন করা যায়নি। লিংক ঠিক আছে কি না দেখে নিন।'],
+    [/^The site answered with HTTP (\d+)\. .*$/, 'এই পেজ ওপেন করা যাচ্ছে না (HTTP $1)। পেজটি দেখতে লগইন লাগতে পারে অথবা অটোমেটিক ভিজিট বন্ধ থাকতে পারে।'],
+    [/^Request failed \((\d+)\)$/, 'কাজটি করা যায়নি ($1)। আবার চেষ্টা করুন।'],
+    [/^Account of (.+)$/, m => `${m[1]}-এর অ্যাকাউন্ট`],
+    [/^Cancel (.+)$/, m => `${m[1]} বাতিল করুন`],
+    [/^Download (?:website )?(.+)$/, m => `${m[1]} ডাউনলোড করুন`],
+    [/^Build the missing pages of (.+)$/, m => `${m[1]}-এর বাকি পেজ তৈরি করুন`],
+    [/^(Original|Rebuilt) (\S+\.\S+)$/, (m, t) => `${m[2]}, ${t(m[1])}`],
+  ],
+};

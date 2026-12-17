@@ -2,9 +2,9 @@
 import { launch } from '../src/capture.js'; import fs from 'fs';
 const HOME = `http://localhost:${process.env.PORT || 4600}`;
 const [, , out, name] = process.argv, b = await launch(), errs = [];
-const ctx = await b.newContext({ viewport: { width: 1600, height: 900 } }), p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
-await p.goto(`${HOME}/`); await p.fill('#page-url', 'not a url'); await p.click('.convert-form button'); console.log('bad input:', await p.textContent('.convert-error'));
-await p.fill('#page-url', 'example.com'); await p.click('.convert-form button'); await p.waitForURL('**/account'); await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/progress.png` });
+const ctx = await b.newContext({ viewport: { width: 1600, height: 900 } }), p = await ctx.newPage(); await ctx.addInitScript(() => localStorage.setItem('recode-lang', 'en')); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+await p.goto(`${HOME}/`); await p.click('.stack-3 a:has-text("Get started")'); await p.waitForURL('**/account'); await p.click('label:has-text("Only this link")'); await p.fill('#site-url', 'not a url'); await p.click('button:has-text("Build page")'); console.log('bad input:', await p.textContent('#site-url-error'));
+await p.fill('#site-url', 'example.com'); await p.click('button:has-text("Build page")'); await p.waitForTimeout(2500); await p.screenshot({ path: `${out}/progress.png` });
 await p.click('text=Open in studio', { timeout: 120000 }); await p.waitForSelector('text=Full report'); const made = new URL(p.url()).hash.slice(1); console.log('made', made, '| match', (await p.textContent('section[aria-label=Preview] > div:last-child')));
 await p.click('text=style.css'); await p.evaluate(() => { const c = document.querySelector('.CodeMirror').CodeMirror; c.setValue(c.getValue() + '\nbody { background: rgb(255, 0, 0); }'); }); await p.waitForTimeout(1200);
 console.log('live edit', await p.frames()[1].evaluate(() => getComputedStyle(document.body).backgroundColor));

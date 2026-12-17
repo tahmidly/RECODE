@@ -1,6 +1,5 @@
 // node test/boxes.mjs <url> <width>: finds the first places where heights drift by even a fraction of a pixel
 import { launch, capture } from '../src/capture.js'; import { prepare } from '../src/prepare.js'; import { render } from '../src/render.js'; import { collectComputed } from '../src/collect.js';
-import fs from 'fs';
 const [, , url, w = 768] = process.argv, b = await launch(), d = await capture(b, url, () => {}), m = await prepare(d, () => {});
 const h = await (await b.newContext()).newPage(), o = await render(m, h, { debug: true });
 const c = await b.newContext({ viewport: { width: +w, height: 900 } }), p = await c.newPage();

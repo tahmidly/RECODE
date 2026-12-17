@@ -1,0 +1,43 @@
+// The website's own files: pages, styles, scripts, pictures and fonts, the same for every visitor.
+// Cloudflare and browsers may keep them. Designs and account data never go through here.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { mime } from './pipeline.js';
+
+const YEAR = 'public, max-age=31536000, immutable', HOUR = 'public, max-age=3600', ASK = 'no-cache';
+// Needs a Cloudflare cache rule for "/". Without one Cloudflare ignores it, because it never keeps HTML by itself.
+const LANDING = 'public, max-age=0, s-maxage=300, must-revalidate';
+const HASHED = /[\\/]assets[\\/][^\\/]+-[\w-]{8}\.\w+$/; // Vite puts a hash of the content in these names
+const LINK = /((?:src|href)=")(\/(?:brand|landing|assets)\/[^"?#]+\.\w+)(")/g;
+
+export function createStatic(root) {
+  const marks = new Map(); // file -> a short mark that changes with its content
+  async function markOf(file) {
+    const { mtimeMs, size } = await fs.stat(file), old = marks.get(file);
+    if (old?.mtimeMs === mtimeMs && old.size === size) return old.mark;
+    const mark = createHash('sha1').update(await fs.readFile(file)).digest('hex').slice(0, 10);
+    marks.set(file, { mtimeMs, size, mark }); return mark;
+  }
+  // Links in a page get the mark of their file. A changed file has a new address, so nobody sees an old copy.
+  async function page(file) {
+    const html = await fs.readFile(file, 'utf8'), found = new Map();
+    for (const [, , url] of html.matchAll(LINK)) if (!found.has(url)) found.set(url, HASHED.test(url) ? null : await markOf(path.join(root, url)).catch(() => null));
+    return html.replace(LINK, (all, a, url, b) => (found.get(url) ? `${a}${url}?v=${found.get(url)}${b}` : all));
+  }
+  // file is already known to be inside root. Answers false when it does not exist.
+  return async function send(req, res, file, { version, landing } = {}) {
+    let body, tag, keep;
+    try {
+      if (file.endsWith('.html')) { body = await page(file); tag = createHash('sha1').update(body).digest('hex').slice(0, 16); keep = landing ? LANDING : ASK; }
+      // An address with the mark of an older file must not keep the new content for a year.
+      else { tag = await markOf(file); keep = HASHED.test(file) || version === tag ? YEAR : HOUR; }
+      const headers = { 'cache-control': keep, etag: `W/"${tag}"` };
+      if (req.headers['if-none-match']?.includes(`"${tag}"`)) { res.writeHead(304, headers); res.end(); return true; }
+      body ??= await fs.readFile(file);
+      const type = file.endsWith('.js') ? 'text/javascript' : mime(file);
+      res.writeHead(200, { ...headers, 'content-type': /text/.test(type) ? `${type}; charset=utf-8` : type, 'content-length': Buffer.byteLength(body), 'x-content-type-options': 'nosniff' });
+      res.end(body); return true;
+    } catch (e) { if (['ENOENT', 'EISDIR', 'ENOTDIR'].includes(e.code)) return false; throw e; }
+  };
+}

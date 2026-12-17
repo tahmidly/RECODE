@@ -24,6 +24,9 @@ export function openStore(file, now = Date.now) {
   // Payments sent by hand also keep the sender's number and who bought it.
   const columns = db.prepare('PRAGMA table_info(payments)').all().map(c => c.name);
   for (const c of ['sender', 'buyer']) if (!columns.includes(c)) db.exec(`ALTER TABLE payments ADD COLUMN ${c} TEXT`);
+  // A deleted design keeps its row, because it still counts as used. options: what a website was built without.
+  const add = (table, column, type) => { if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`); };
+  add('designs', 'deleted', 'INTEGER'); add('sites', 'deleted', 'INTEGER'); add('sites', 'options', 'TEXT');
   const one = (sql, ...a) => db.prepare(sql).get(...a), all = (sql, ...a) => db.prepare(sql).all(...a), run = (sql, ...a) => db.prepare(sql).run(...a);
   const together = work => { db.exec('BEGIN IMMEDIATE'); try { const r = work(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
@@ -41,8 +44,8 @@ export function openStore(file, now = Date.now) {
   return {
     allowance,
     close: () => db.close(),
-    owner: name => one('SELECT owner FROM designs WHERE name = ?', name)?.owner ?? null,
-    names: owner => all('SELECT name FROM designs WHERE owner = ? AND name IS NOT NULL', owner).map(d => d.name),
+    owner: name => one('SELECT owner FROM designs WHERE name = ? AND deleted IS NULL', name)?.owner ?? null,
+    names: owner => all('SELECT name FROM designs WHERE owner = ? AND name IS NOT NULL AND deleted IS NULL', owner).map(d => d.name),
     busy: owner => !!one('SELECT 1 x FROM designs WHERE owner = ? AND name IS NULL', owner),
 
     // A place is taken before the work starts, so two quick clicks cannot use one place twice.
@@ -70,13 +73,13 @@ export function openStore(file, now = Date.now) {
     }),
 
     // ---------- Whole websites. A page is waiting, building, done, failed or stopped. ----------
-    newSite: (owner, { url, title, pages }) => together(() => {
+    newSite: (owner, { url, title, pages, options }) => together(() => {
       const id = randomUUID();
-      run('INSERT INTO sites (id, owner, url, title, created) VALUES (?, ?, ?, ?, ?)', id, owner, url, title, now());
+      run('INSERT INTO sites (id, owner, url, title, created, options) VALUES (?, ?, ?, ?, ?, ?)', id, owner, url, title, now(), JSON.stringify(options || {}));
       pages.forEach((p, i) => run(`INSERT INTO site_pages (site, place, url, status) VALUES (?, ?, ?, 'waiting')`, id, i, p));
       return id;
     }),
-    sites: owner => all('SELECT id, url, title, created FROM sites WHERE owner = ? ORDER BY created DESC', owner).map(s => ({ ...s, pages: all('SELECT url, status, name, error FROM site_pages WHERE site = ? ORDER BY place', s.id) })),
+    sites: owner => all('SELECT id, url, title, created, options FROM sites WHERE owner = ? AND deleted IS NULL ORDER BY created DESC', owner).map(s => ({ ...s, options: JSON.parse(s.options || '{}'), pages: all('SELECT url, status, name, error FROM site_pages WHERE site = ? ORDER BY place', s.id) })),
     building: owner => !!one(`SELECT 1 x FROM site_pages p JOIN sites s ON s.id = p.site WHERE s.owner = ? AND p.status IN ('waiting', 'building')`, owner),
     nextPage: site => one(`SELECT place, url FROM site_pages WHERE site = ? AND status = 'waiting' ORDER BY place LIMIT 1`, site),
     beginPage: (site, place) => run(`UPDATE site_pages SET status = 'building' WHERE site = ? AND place = ? AND status = 'waiting'`, site, place).changes > 0,
@@ -88,6 +91,30 @@ export function openStore(file, now = Date.now) {
     pageStopped: (site, place) => run(`UPDATE site_pages SET status = 'stopped' WHERE site = ? AND place = ?`, site, place),
     stopSite: site => run(`UPDATE site_pages SET status = 'stopped' WHERE site = ? AND status = 'waiting'`, site),
     resumeSite: site => run(`UPDATE site_pages SET status = 'waiting', error = NULL WHERE site = ? AND status IN ('failed', 'stopped')`, site),
+
+    // ---------- Trash. Nothing here gives a used design back. ----------
+    siteOf: name => one('SELECT s.id FROM site_pages p JOIN sites s ON s.id = p.site WHERE p.name = ?', name)?.id ?? null,
+    renameSite: (id, title) => run('UPDATE sites SET title = ? WHERE id = ?', title, id),
+    take: (owner, name) => run('INSERT OR IGNORE INTO designs (id, owner, name, created) VALUES (?, ?, ?, ?)', randomUUID(), owner, name, now()), // local mode only
+    trashed: () => new Set(all('SELECT name FROM designs WHERE deleted IS NOT NULL').map(d => d.name)),
+    trash: (owner, name) => run('UPDATE designs SET deleted = ? WHERE owner = ? AND name = ? AND deleted IS NULL', now(), owner, name).changes > 0,
+    trashSite: (owner, id) => together(() => {
+      if (!run('UPDATE sites SET deleted = ? WHERE owner = ? AND id = ? AND deleted IS NULL', now(), owner, id).changes) return false;
+      run('UPDATE designs SET deleted = ? WHERE owner = ? AND deleted IS NULL AND name IN (SELECT name FROM site_pages WHERE site = ?)', now(), owner, id); return true;
+    }),
+    restore: (owner, name) => run('UPDATE designs SET deleted = NULL WHERE owner = ? AND name = ?', owner, name).changes > 0,
+    restoreSite: (owner, id) => together(() => {
+      if (!run('UPDATE sites SET deleted = NULL WHERE owner = ? AND id = ?', owner, id).changes) return false;
+      run('UPDATE designs SET deleted = NULL WHERE owner = ? AND name IN (SELECT name FROM site_pages WHERE site = ?)', owner, id); return true;
+    }),
+    inTrash: owner => ({
+      sites: all('SELECT id, url, title, deleted FROM sites WHERE owner = ? AND deleted IS NOT NULL', owner).map(s => ({ ...s, names: all('SELECT name FROM site_pages WHERE site = ? AND name IS NOT NULL', s.id).map(p => p.name) })),
+      designs: all(`SELECT name, deleted FROM designs WHERE owner = ? AND deleted IS NOT NULL AND name NOT LIKE 'gone:%' AND name NOT IN (SELECT p.name FROM site_pages p JOIN sites s ON s.id = p.site WHERE p.name IS NOT NULL AND s.deleted IS NOT NULL)`, owner),
+    }),
+    // For good. The row stays without its name's files, and the name can never be used again.
+    forget: (owner, name) => run("UPDATE designs SET name = 'gone:' || id WHERE owner = ? AND name = ? AND deleted IS NOT NULL", owner, name).changes > 0,
+    forgetSite: id => together(() => { run('DELETE FROM site_pages WHERE site = ?', id); run('DELETE FROM sites WHERE id = ? AND deleted IS NOT NULL', id); }),
+    oldTrash: days => ({ designs: all("SELECT owner, name FROM designs WHERE deleted < ? AND name NOT LIKE 'gone:%'", now() - days * DAY), sites: all('SELECT id FROM sites WHERE deleted < ?', now() - days * DAY).map(s => s.id) }),
 
     newPayment(owner, plan) {
       const id = randomUUID().replaceAll('-', '').slice(0, 20);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { LoaderCircle, Lock, X } from 'lucide-react';
 import { initials, leftText, signInWithGoogle, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
@@ -7,9 +7,52 @@ export const button = 'btn-line inline-flex h-10 items-center gap-2 rounded-xl b
 
 export const box = 'rounded-2xl border border-line bg-panel';
 export const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-export const Waiting = ({ text }) => <p role="status" className="flex items-center gap-3 text-sm text-muted"><LoaderCircle className="size-5 animate-spin" aria-hidden="true" />{text}</p>;
+// One ring in two halves, so its colour can fade all the way round.
+export function Ring({ className = 'size-18' }) {
+  const id = useId();
+  return (
+    <svg viewBox="0 0 64 64" fill="none" strokeWidth="5" className={cn('ring-turn', className)} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}a`} gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="60"><stop stopColor="#2ef58e" stopOpacity="0" /><stop offset="1" stopColor="#1fc47a" stopOpacity="0.6" /></linearGradient>
+        <linearGradient id={`${id}b`} gradientUnits="userSpaceOnUse" x1="0" y1="60" x2="0" y2="4"><stop stopColor="#1fc47a" stopOpacity="0.6" /><stop offset="0.6" stopColor="#2ef58e" /><stop offset="1" stopColor="#b6ffd8" /></linearGradient>
+      </defs>
+      <path d="M32 4a28 28 0 0 1 0 56" stroke={`url(#${id}a)`} />
+      <path d="M32 60a28 28 0 0 1-19.8-47.8" stroke={`url(#${id}b)`} strokeLinecap="round" />
+    </svg>
+  );
+}
+// page: in the middle of the whole page instead of in the middle of its box
+export const Waiting = ({ text, page }) => <div role="status" className={cn('grid place-content-center justify-items-center gap-6 text-center text-muted', page ? 'min-h-[70vh]' : 'min-h-72')}><Ring />{text && <p>{text}</p>}</div>;
+
+export function Dialog({ open, onClose, label, wide, children }) {
+  const dialog = useRef(null);
+  useEffect(() => { if (open && !dialog.current.open) dialog.current.showModal(); if (!open) dialog.current.close(); }, [open]);
+  return (
+    <dialog ref={dialog} onClose={onClose} onClick={e => { if (e.target === dialog.current) onClose(); }} aria-label={label} className={cn('m-auto rounded-2xl border', wide ? 'w-[min(92vw,520px)]' : 'w-[min(92vw,440px)]', ' border-line bg-panel p-0 text-ink backdrop:bg-black/70')}>
+      {open && <div className="p-6 sm:p-7">{children}</div>}
+    </dialog>
+  );
+}
+export const danger = 'inline-flex h-10 items-center gap-2 rounded-xl bg-destructive px-4 text-sm font-medium text-night hover:brightness-110 disabled:opacity-50';
+// Asks before something is removed. name is shown as it is, text says what will happen.
+export function Confirm({ open, title, name, text, action, busy, onYes, onClose }) {
+  return (
+    <Dialog open={open} onClose={onClose} label={title}>
+      <h2 className="text-lg font-medium">{title}</h2>
+      {name && <p translate="no" className="mt-2 truncate text-sm">{name}</p>}
+      <p className="mt-2 text-sm text-muted">{text}</p>
+      <div className="mt-6 flex justify-end gap-2"><button autoFocus onClick={onClose} className={button}>Keep it</button><button disabled={busy} onClick={onYes} className={danger}>{busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{action}</button></div>
+    </Dialog>
+  );
+}
 
 export const shortPath = url => { const { pathname } = new URL(url); try { return pathname === '/' ? 'Home page' : decodeURI(pathname); } catch { return pathname; } };
+
+// An address stays as it is, only "Home page" has a translation.
+export const asIs = url => (shortPath(url)[0] === '/' ? 'no' : undefined);
+
+// public/brand/lang.js puts the two buttons in here.
+export const LangSwitch = () => <span data-lang-switch="" />;
 
 export function GoogleLogo({ className = 'size-5' }) {
   return (
@@ -61,8 +104,8 @@ export function AccountMenu({ me, local }) {
       <button ref={badge} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`Account of ${me.user.name}`} className="block rounded-full ring-1 ring-line transition-shadow hover:ring-2 hover:ring-green"><Avatar user={me.user} /></button>
       {open && (
         <div className="absolute top-[calc(100%+10px)] right-0 z-30 w-64 rounded-2xl border border-line bg-panel p-2 shadow-[0_24px_60px_-20px_#000]">
-          <div className="px-3 py-2"><p className="truncate text-sm font-medium">{me.user.name}</p><p className="truncate text-xs text-muted">{me.user.email}</p></div>
-          <div className="my-1 flex justify-between gap-3 rounded-lg bg-white/5 px-3 py-2.5 text-xs"><span className="text-green">{me.planName} plan</span><span className="text-muted">{leftText(me)}</span></div>
+          <div className="px-3 py-2"><p translate="no" className="truncate text-sm font-medium">{me.user.name}</p><p translate="no" className="truncate text-xs text-muted">{me.user.email}</p></div>
+          <div className="my-1 flex justify-between gap-3 rounded-lg bg-white/5 px-3 py-2.5 text-xs"><span className="text-green">{`${me.planName} plan`}</span><span className="text-muted">{leftText(me)}</span></div>
           <a href="/account" className={row}>New build</a>
           <a href="/account/designs" className={row}>Designs</a>
           <a href="/account/profile" className={row}>Account</a>

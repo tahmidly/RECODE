@@ -10,7 +10,7 @@ function show(me, local) {
   const button = el('button', { type: 'button', className: 'account-badge' }, face());
   button.setAttribute('aria-label', `Account of ${me.user.name}`); button.setAttribute('aria-expanded', 'false');
   const menu = el('div', { className: 'account-menu', hidden: true },
-    el('div', { className: 'account-who' }, el('strong', { textContent: me.user.name }), el('span', { textContent: me.user.email })),
+    el('div', { className: 'account-who' }, el('strong', { textContent: me.user.name, translate: false }), el('span', { textContent: me.user.email, translate: false })),
     el('div', { className: 'account-plan' }, el('span', { textContent: `${me.planName} plan` }), el('span', { textContent: leftText(me) })),
     el('a', { href: '/account', textContent: 'New build' }), el('a', { href: '/account/designs', textContent: 'Designs' }), el('a', { href: '/account/profile', textContent: 'Account' }));
   if (!local) menu.append(el('button', { type: 'button', textContent: 'Sign out', onclick: () => signOut() }));

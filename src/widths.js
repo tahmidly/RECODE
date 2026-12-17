@@ -70,7 +70,8 @@ export async function readWidth(page, data, w) {
   Object.assign(data.keyframes, { ...set.keyframes, ...data.keyframes });
 }
 
-export async function findRanges(page, data, setWidth) {
+export async function findRanges(page, data, setWidth, read = true) {
+  if (!read) { data.cuts = DEFAULT; return; } // only the desktop was read
   const cuts = [];
   for (const [i, [low, high]] of [[390, 768], [768, 1440], [1440, 1920]].entries()) { await setWidth(page, low); cuts.push(await breakpoint(page, data.nodes, low, high, DEFAULT[i])); }
   data.cuts = cuts;
@@ -90,7 +91,7 @@ export function mergeWidths(data, ignore) {
   let restyled = 0;
 
   for (const w of ORDER) {
-    const set = data.widths[w]; if (!set) continue;
+    const set = data.widths?.[w]; if (!set) continue;
     const range = rangeOf(cuts, ORDER.indexOf(w));
     for (const n of Object.values(set.nodes)) {
       const mine = nodes[n.id];
@@ -118,7 +119,7 @@ export function mergeWidths(data, ignore) {
   }
 
   // Show every element only on the screens where the site has it.
-  const has = { 1440: first }; for (const w of ORDER) if (data.widths[w]) has[w] = new Set(Object.keys(data.widths[w].nodes).map(Number));
+  const has = {}; for (const w of ORDER) has[w] = data.widths?.[w] ? new Set(Object.keys(data.widths[w].nodes).map(Number)) : first;
   let swapped = 0;
   for (const n of Object.values(nodes)) {
     if (!n.parent || n.svg && n.tag !== 'svg' || ignore.has(n.id) || (!first.has(n.id) && !n.onlyAt)) continue;

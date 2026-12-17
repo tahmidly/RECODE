@@ -6,7 +6,7 @@ import os from 'node:os';
 const SECRET = /^(CLERK|BKASH)_/;
 export const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !SECRET.test(k)));
 
-function apart(task, args, { log = () => {}, show = () => {}, signal } = {}) {
+function apart(task, args, { log = () => {}, show = () => {}, signal, skipper } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('Cancelled'));
     const child = fork(new URL('./build-worker.js', import.meta.url), { serialization: 'advanced', env: cleanEnv() });
@@ -14,7 +14,9 @@ function apart(task, args, { log = () => {}, show = () => {}, signal } = {}) {
     try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* not allowed here */ }
     let kill;
     const stop = () => { if (child.connected) child.send({ stop: true }, () => {}); kill = setTimeout(() => child.kill(), 10000); };
-    const end = (done, value) => { signal?.removeEventListener('abort', stop); done(value); };
+    const skip = e => { if (child.connected) child.send({ skip: e.detail }, () => {}); };
+    const end = (done, value) => { signal?.removeEventListener('abort', stop); skipper?.removeEventListener('skip', skip); done(value); };
+    skipper?.addEventListener('skip', skip);
     signal?.addEventListener('abort', stop, { once: true });
     child.on('message', m => {
       if (m.log !== undefined) log(m.log);
@@ -27,5 +29,6 @@ function apart(task, args, { log = () => {}, show = () => {}, signal } = {}) {
     child.send({ task, args });
   });
 }
-export const convert = (url, log, show, signal) => apart('convert', [url], { log, show, signal });
+// skipper: an EventTarget. A 'skip' event with a list of steps in its detail leaves those steps out from then on.
+export const convert = (url, log, show, signal, options, skipper) => apart('convert', [url, options], { log, show, signal, skipper });
 export const recheck = name => apart('recheck', [name]);

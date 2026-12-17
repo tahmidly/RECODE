@@ -68,16 +68,17 @@ export async function tidyStyles(site, model) {
 
 // Returns the number of corrections written into the model.
 export async function repair(site, model, only = WIDTHS) {
+  const read = WIDTHS.filter(w => model.computed[w]); // a build can leave out the other screen sizes
   const RANGE = Object.fromEntries([390, 768, 1440, 1920].map((w, i) => [w, rangeOf(model.cuts, i)]));
   const { nodes } = model, wrong = new Map();
   const norm = v => v.replace(/["']/g, '').replace(/(rgba\([^)]*, )([\d.]+)\)/g, (m, a, b) => `${a}${(+b).toFixed(2).replace(/[1-9]$/, d => (d > 5 ? 5 : 0))})`).replace(/\s+/g, ' ');
   const states = [], { page, load } = site;
-  for (const w of WIDTHS) {
+  for (const w of read) {
     await load(w);
     await page.evaluate(() => [...document.querySelectorAll('[data-rc]')].forEach(e => e.setAttribute('data-rc-id', e.getAttribute('data-rc'))));
     states.push(await page.evaluate(collectComputed));
   }
-  for (const [i, w] of WIDTHS.entries()) {
+  for (const [i, w] of read.entries()) {
     const now = states[i];
     for (const [id, got] of Object.entries(now)) {
       const want = model.computed[w][id], n = nodes[id];
@@ -96,7 +97,7 @@ export async function repair(site, model, only = WIDTHS) {
       if (only.includes(w) && /^(img|svg|input|select|textarea|button)$/.test(n.outTag)) [['width', 2], ['height', 3]].forEach(([p, i]) => { if (Math.abs(want.b[i] - got.b[i]) > 0.6) note(p, want.b[i] + 'px'); });
     }
   }
-  if (process.env.RECODE_DEBUG) for (const w of WIDTHS) {
+  if (process.env.RECODE_DEBUG) for (const w of read) {
     await load(w);
     await page.evaluate(() => [...document.querySelectorAll('[data-rc]')].forEach(e => e.setAttribute('data-rc-id', e.getAttribute('data-rc'))));
     const now = await page.evaluate(collectComputed);

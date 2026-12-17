@@ -47,6 +47,18 @@
 select option { color: #fff; background: #0b100e; }
 
 /* The live build view: the picture moves slowly from top to bottom, a thin line shows that RECODE is reading it */
+/* Loading: one ring that fades from clear to green */
+.ring-turn { animation: ring 1s linear infinite; }
+@keyframes ring { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .ring-turn { animation-duration: 4s; } }
+
+/* Small menus and messages */
+.menu { position: fixed; inset: auto; margin: 0; width: 220px; padding: 6px; color: var(--color-ink); background: #0f1613; border: 1px solid var(--color-line); border-radius: 14px; }
+.menu > :is(a, button) { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; font-size: 14px; text-align: left; border-radius: 9px; }
+.menu > :is(a, button):is(:hover, :focus-visible) { background: rgb(255 255 255 / 0.07); outline: none; }
+.menu svg { flex-shrink: 0; width: 16px; height: 16px; opacity: 0.7; }
+.menu hr { margin: 6px 0; border-color: var(--color-line); }
+
 .live-screen { container-type: size; }
 .live-picture { animation: live-in 0.5s ease-out, live-pan 16s 1s ease-in-out infinite alternate; }
 .live-scan { position: absolute; inset: 0 0 auto; height: 72px; border-bottom: 1px solid var(--color-green); background: linear-gradient(transparent, rgb(46 245 142 / 0.14)); animation: live-scan 3.2s linear infinite; }

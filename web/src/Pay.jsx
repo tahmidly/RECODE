@@ -11,7 +11,7 @@ function CopyRow({ label, value, copy = value }) {
   async function go() { try { await navigator.clipboard.writeText(copy); setDone(true); setTimeout(() => setDone(false), 1800); } catch { /* the value can still be read and typed */ } }
   return (
     <div className="flex items-center justify-between gap-4 py-3">
-      <div><p className="text-sm text-muted">{label}</p><p className="text-xl font-medium tracking-tight tabular-nums">{value}</p></div>
+      <div><p className="text-sm text-muted">{label}</p><p translate="no" className="text-xl font-medium tracking-tight tabular-nums">{value}</p></div>
       <button type="button" onClick={go} aria-label={`Copy ${label.toLowerCase()}`} className={cn(button, 'shrink-0', done && 'text-green')}>{done ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{done ? 'Copied' : 'Copy'}</button>
     </div>
   );
@@ -30,7 +30,7 @@ export function PayWindow({ plan, number, onClose, onSent }) {
   return (
     <dialog ref={dialog} onClose={onClose} aria-labelledby="pay-title" className="m-auto max-h-[94vh] w-[min(94vw,440px)] rounded-2xl border border-line bg-panel p-0 text-ink backdrop:bg-black/70">
       <div className="p-6 sm:p-7">
-        <div className="flex items-start justify-between gap-4"><h2 id="pay-title" className="text-xl font-medium tracking-tight">Pay for {plan.name}</h2><button onClick={onClose} aria-label="Close" className="-mt-1.5 -mr-2 grid size-9 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-ink"><X className="size-4" aria-hidden="true" /></button></div>
+        <div className="flex items-start justify-between gap-4"><h2 id="pay-title" className="text-xl font-medium tracking-tight">{`Pay for ${plan.name}`}</h2><button onClick={onClose} aria-label="Close" className="-mt-1.5 -mr-2 grid size-9 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-ink"><X className="size-4" aria-hidden="true" /></button></div>
         <p className="mt-5 font-medium">1. Send the money</p>
         <p className="mt-1 text-sm text-muted">In the bKash app, choose Send Money.</p>
         <div className="mt-2 divide-y divide-line border-y border-line"><CopyRow label="bKash number" value={number} /><CopyRow label="Amount" value={`৳${plan.price}`} copy={String(plan.price)} /></div>
@@ -60,9 +60,9 @@ export function Sales({ names, onChange }) {
   const open = list.filter(p => p.status === 'review'), closed = list.filter(p => p.status !== 'review');
   const facts = p => (
     <div className="min-w-0 flex-1 basis-64">
-      <p className="font-medium">৳{p.amount} for {names[p.plan]}</p>
-      <p className="mt-0.5 text-sm break-words text-muted">{p.buyer}, {day(p.created)}</p>
-      <p className="mt-2 text-sm">Transaction <span className="font-medium select-all">{p.trx}</span> from <span className="font-medium select-all">{p.sender}</span></p>
+      <p className="font-medium">{`৳${p.amount} for ${names[p.plan]}`}</p>
+      <p className="mt-0.5 text-sm break-words text-muted"><span translate="no">{p.buyer}</span>, {day(p.created)}</p>
+      <p className="mt-2 text-sm">Transaction <span translate="no" className="font-medium select-all">{p.trx}</span> from <span translate="no" className="font-medium select-all">{p.sender}</span></p>
     </div>
   );
   return (

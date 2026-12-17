@@ -19,8 +19,8 @@ const look = page => page.evaluate(() => ({
   }),
 }));
 
-export async function captureScroll(page, data, log) {
-  const wheel = async (dy, wait = 130) => { await page.mouse.wheel(0, dy); await page.waitForTimeout(wait); };
+export async function captureScroll(page, data, log, wanted = () => true) {
+  const wheel = async (dy, wait = 130) => { if (!wanted()) throw Object.assign(new Error(), { skipped: true }); await page.mouse.wheel(0, dy); await page.waitForTimeout(wait); };
   await page.mouse.move(3, 450);
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await page.waitForTimeout(700);

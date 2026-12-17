@@ -3,6 +3,7 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createQueue } from './queue.js';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIPv6 } from 'node:net';
@@ -10,9 +11,13 @@ import { zipSync } from 'fflate';
 import { mime } from './pipeline.js';
 import { PAID, FREE, SITE_PAGES } from './plans.js';
 import { pageKey, zipSite } from './site.js';
+import { readOptions, STEPS } from './options.js';
+import { createStatic } from './static.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
+const sendPublic = createStatic(PUBLIC);
 const EDITABLE = { html: 'index.html', css: 'css/style.css' };
+const TRASH_DAYS = 30; // how long a deleted design can be restored
 const APP_PAGES = ['studio', 'account', 'sign-in', 'sso-callback'];
 const inside = (base, rel) => { const p = path.resolve(base, '.' + path.sep + rel); return p.startsWith(base + path.sep) ? p : null; };
 const finite = n => (Number.isFinite(n) ? n : null); // JSON has no Infinity: null means no limit
@@ -37,6 +42,17 @@ async function readBody(req, limit = 20e6) {
 async function readJson(req) {
   const text = await readBody(req, 1e5);
   try { return JSON.parse(text) || {}; } catch { throw refuse(400, 'Request could not be read'); }
+}
+const leftOut = options => STEPS.filter(s => options?.[s] === false);
+// Without a list: everything that can be skipped
+function readSteps({ steps = STEPS }) {
+  if (!Array.isArray(steps) || !steps.length || steps.some(s => !STEPS.includes(s))) throw refuse(400, 'That step cannot be skipped.');
+  return steps;
+}
+function readTitle({ title }) {
+  const text = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!text) throw refuse(400, 'Enter a name.');
+  return text;
 }
 function readUrl(value) {
   const raw = String(value || '').trim(); let url;
@@ -64,9 +80,20 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   const home = new URL(appUrl), origins = [...new Set([home.origin, `http://localhost:${port}`, `http://127.0.0.1:${port}`])], hosts = origins.map(o => new URL(o).host);
   const folder = name => (/^[a-z0-9-]+$/.test(name || '') ? path.join(output, name) : null);
   const jobs = new Map();
+  const eraseFiles = name => { const dir = folder(name); return dir ? fs.rm(dir, { recursive: true, force: true }) : null; };
+  // Deleted designs can be restored for 30 days.
+  async function emptyTrash() {
+    const old = store.oldTrash(TRASH_DAYS);
+    for (const { owner, name } of old.designs) { await eraseFiles(name); store.forget(owner, name); }
+    for (const id of old.sites) store.forgetSite(id);
+  }
+  const clean = () => emptyTrash().catch(e => console.error('Trash:', e.message)); clean(); setInterval(clean, 6 * 36e5).unref();
   // One conversion at a time keeps Chrome fast and results stable. Looking for pages has its own line, so it never waits for a conversion.
-  const lines = { convert: Promise.resolve(), look: Promise.resolve() };
-  function inLine(line, work) { const turn = lines[line].then(work); lines[line] = turn.catch(() => {}); return turn; }
+  const lines = { convert: createQueue(), look: createQueue() }, MOST_WAITING = 40;
+  function mayBuild(who) {
+    if (!who.all && (store.busy(who.id) || store.building(who.id))) throw refuse(409, 'You already have a build running. Wait until it is done, or cancel it.');
+    if (lines.convert.waiting() >= MOST_WAITING) throw refuse(503, 'Too many people are waiting right now. Try again in a few minutes.');
+  }
 
   // The newest picture of a page that is being built
   let pictures = 0;
@@ -77,15 +104,17 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
 
   // With an owner and an address the job is that person's running build: every tab can show it, and they can cancel it.
-  function startJob(work, line = 'convert', { owner, url, onCancel } = {}) {
-    const id = randomUUID(), job = { id, log: [], done: null, clients: new Set(), owner, url, since: Date.now(), stop: new AbortController() }, save = keep(job, `/api/jobs/${id}/picture`);
+  function startJob(work, line = 'convert', { owner, url, onCancel, options } = {}) {
+    const id = randomUUID(), job = { id, log: [], done: null, clients: new Set(), owner, url, since: null, stop: new AbortController(), off: options && leftOut(options), skipper: new EventTarget() }, save = keep(job, `/api/jobs/${id}/picture`);
     jobs.set(id, job);
+    job.skip = steps => { job.off = [...new Set([...job.off, ...steps])]; job.skipper.dispatchEvent(new CustomEvent('skip', { detail: steps })); emit({ type: 'off', off: job.off }); };
     const emit = e => { job.log.push(e); for (const c of job.clients) c.write(`data: ${JSON.stringify(e)}\n\n`); };
     const finish = e => { if (job.done) return; emit(e); job.done = true; job.body = null; job.failed = e.type === 'error'; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
+    if (job.off) emit({ type: 'off', off: job.off });
     let started = false; const { signal } = job.stop, cancelled = { type: 'error', text: 'Cancelled', cancelled: true };
-    signal.addEventListener('abort', () => { if (!started) { onCancel?.(); finish(cancelled); } });
-    inLine(line, () => { if (job.done) return; started = true; return work(text => emit({ type: 'log', text }), (...p) => emit({ type: 'picture', ...save(...p) }), signal); })
-      .then(result => finish({ type: 'done', result }), e => finish(signal.aborted ? cancelled : { type: 'error', text: e.message.split('\n')[0] }));
+    signal.addEventListener('abort', () => { if (!started) { onCancel?.(); finish(cancelled); lines[line].leave(turn); } });
+    const turn = lines[line].add(() => { if (job.done) return; started = true; job.since = Date.now(); return work(text => emit({ type: 'log', text }), (...p) => emit({ type: 'picture', ...save(...p) }), signal, job.skipper); }, queue => { job.queue = queue; for (const c of job.clients) c.write(`data: ${JSON.stringify({ type: 'queue', queue })}\n\n`); });
+    turn.result.then(result => finish({ type: 'done', result }), e => finish(signal.aborted ? cancelled : { type: 'error', text: e.message.split('\n')[0] }));
     return id;
   }
   const running = who => [...jobs.values()].findLast(j => j.url && !j.done && j.owner === who.id);
@@ -121,7 +150,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
 
   async function listProjects(who) {
     const inSite = new Set(store.sites(who.id).flatMap(s => s.pages.map(p => p.name)));
-    const names = who.all ? await fs.readdir(output).catch(() => []) : store.names(who.id), list = [];
+    const gone = who.all && store.trashed(), names = who.all ? (await fs.readdir(output).catch(() => [])).filter(n => !gone.has(n)) : store.names(who.id), list = [];
     for (const n of names) {
       try { list.push({ ...describe(who, JSON.parse(await fs.readFile(path.join(output, n, 'report', 'result.json'), 'utf8'))), inSite: inSite.has(n) }); } catch { /* unfinished folder */ }
     }
@@ -130,18 +159,23 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
 
   // ---------- Whole websites ----------
   // Every page joins the line again after the one before it, so other people's pages get their turn in between.
-  const active = new Set(), live = new Map(); // live: website -> what is happening to its current page
+  const active = new Set(), turns = new Map(), live = new Map(); // turns: website -> its place in the line. live: website -> what is happening to its current page
   async function buildSite(id, who) {
     if (active.has(id)) return; active.add(id);
+    const options = store.sites(who.id).find(s => s.id === id)?.options;
     try {
-      for (let p; (p = store.nextPage(id));) await inLine('convert', async () => {
-        if (!store.beginPage(id, p.place)) return; // stopped while it was waiting
-        const now = { url: p.url, since: Date.now(), log: [], stop: new AbortController() }; live.set(id, now);
-        try { if (!local) await checkPublic(new URL(p.url)); store.pageDone(id, p.place, who.id, (await convert(p.url, text => now.log.push(text), keep(now, `/api/site/${id}/picture`), now.stop.signal)).name); }
-        catch (e) { if (now.stop.signal.aborted) store.pageStopped(id, p.place); else store.pageFailed(id, p.place, e.message.split('\n')[0].slice(0, 200)); }
-        finally { live.delete(id); }
-      });
-    } catch (e) { console.error(e); } finally { active.delete(id); }
+      for (let p; (p = store.nextPage(id));) {
+        const turn = lines.convert.add(async () => {
+          turns.delete(id);
+          if (!store.beginPage(id, p.place)) return; // stopped while it was waiting
+          const now = { url: p.url, since: Date.now(), log: [], stop: new AbortController(), off: leftOut(options), skipper: new EventTarget() }; live.set(id, now);
+          try { if (!local) await checkPublic(new URL(p.url)); store.pageDone(id, p.place, who.id, (await convert(p.url, text => now.log.push(text), keep(now, `/api/site/${id}/picture`), now.stop.signal, options, now.skipper)).name); }
+          catch (e) { if (now.stop.signal.aborted) store.pageStopped(id, p.place); else store.pageFailed(id, p.place, e.message.split('\n')[0].slice(0, 200)); }
+          finally { live.delete(id); }
+        });
+        turns.set(id, turn); await turn.result;
+      }
+    } catch (e) { console.error(e); } finally { active.delete(id); turns.delete(id); }
   }
   const looking = new Map(); // person: their last search for pages
   async function siteApi(req, res, who, [id, action]) {
@@ -156,12 +190,20 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       return res.end(body);
     }
     if (site && action === 'picture' && req.method === 'GET') return sendPicture(res, live.get(id)?.body);
-    if (req.method !== 'POST') throw refuse(404, 'Not found');
-    if (site && action === 'stop') { store.stopSite(id); live.get(id)?.stop.abort(); return json(res, 200, { stopped: true }); }
+    if (req.method !== 'POST' || (id && id !== 'scan' && !site)) throw refuse(404, 'Not found');
+    if (site && action === 'stop') { store.stopSite(id); live.get(id)?.stop.abort(); if (turns.has(id)) lines.convert.leave(turns.get(id)); return json(res, 200, { stopped: true }); }
+    if (site && action === 'skip') {
+      const now = live.get(id), steps = readSteps(await readJson(req)); if (!now) throw refuse(409, 'This page is not being built right now.');
+      now.off = [...new Set([...now.off, ...steps])]; now.skipper.dispatchEvent(new CustomEvent('skip', { detail: steps })); return json(res, 200, { off: now.off });
+    }
+    if (site && action === 'rename') { store.renameSite(id, readTitle(await readJson(req))); return json(res, 200, { renamed: true }); }
+    if (site && action === 'delete') {
+      if (active.has(id)) throw refuse(409, 'This website is being built. Cancel the build first.');
+      store.trashSite(who.id, id); return json(res, 200, { deleted: true });
+    }
     if (!who.user) throw refuse(401, 'Sign in with Google to build a whole website.', 'signin');
     if (!store.allowance(who).plan.sites) throw refuse(402, 'Building every page of a website is part of Premium.', 'upgrade');
-    const oneAtATime = () => { if (store.building(who.id)) throw refuse(409, 'Your last website is still being built. Wait until it is done, or stop it.'); };
-    if (site && action === 'continue') { oneAtATime(); store.resumeSite(id); buildSite(id, who); return json(res, 202, { id }); }
+    if (site && action === 'continue') { mayBuild(who); store.resumeSite(id); buildSite(id, who); return json(res, 202, { id }); }
     if (id === 'scan') {
       const target = readUrl((await readJson(req)).url); if (!local) await checkPublic(target);
       // Asking again for the same website joins the search that is running. Another website replaces it.
@@ -180,8 +222,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (pages.length > SITE_PAGES) throw refuse(400, `One website can have up to ${SITE_PAGES} pages.`);
     if (pages.some(u => host(u) !== host(start))) throw refuse(400, 'All pages must be on the same website.');
     if (!local) await checkPublic(start);
-    oneAtATime();
-    const made = store.newSite(who.id, { url: start.href, title: String(body.title || start.hostname).slice(0, 200), pages: pages.map(u => u.href) });
+    mayBuild(who);
+    const made = store.newSite(who.id, { url: start.href, title: String(body.title || start.hostname).slice(0, 200), pages: pages.map(u => u.href), options: readOptions(body.options) });
     buildSite(made, who); return json(res, 202, { id: made });
   }
 
@@ -211,13 +253,14 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
 
   async function api(req, res, url, [what, name, which]) {
     if (what === 'config') return json(res, 200, { clerkKey: auth.key, payments: !!(pay || number), local });
-    if (what === 'jobs' && which !== 'cancel') {
+    if (what === 'jobs' && which !== 'cancel' && which !== 'skip') {
       const job = jobs.get(name);
       if (!job) throw refuse(404, 'Job not found');
       if (which === 'picture') return sendPicture(res, job.body);
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       for (const e of job.log) res.write(`data: ${JSON.stringify(e)}\n\n`);
       if (job.done) return res.end();
+      if (job.queue) res.write(`data: ${JSON.stringify({ type: 'queue', queue: job.queue })}\n\n`);
       job.clients.add(res); req.on('close', () => job.clients.delete(res)); return;
     }
     if (what === 'pay' && name === 'callback') {
@@ -232,7 +275,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (full) await retryUnclear(who);
       const a = store.allowance(who), job = running(who);
       return json(res, 200, {
-        job: job && { id: job.id, url: job.url, seconds: Math.round((Date.now() - job.since) / 1000) },
+        job: job && { id: job.id, url: job.url, seconds: job.since ? Math.round((Date.now() - job.since) / 1000) : 0, log: job.log.filter(e => e.type === 'log').map(e => e.text), off: job.off, queue: job.queue, picture: job.picture },
         user: who.user && { name: who.user.name, email: who.user.email, image: who.user.image },
         plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left),
         downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, sites: !!a.plan.sites,
@@ -243,21 +286,22 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (what === 'jobs' && req.method === 'POST') {
       const job = jobs.get(name);
       if (!job?.url || job.owner !== who.id) throw refuse(404, 'Job not found');
+      if (which === 'skip') { job.skip(readSteps(await readJson(req))); return json(res, 200, { off: job.off }); }
       job.stop.abort(); return json(res, 200, { cancelled: true });
     }
-    if (what === 'sites') return json(res, 200, store.sites(who.id).map(s => { const n = live.get(s.id); return n ? { ...s, live: { url: n.url, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; }));
+    if (what === 'sites') return json(res, 200, store.sites(who.id).map(s => { const n = live.get(s.id); if (!n && turns.has(s.id)) return { ...s, queue: lines.convert.place(turns.get(s.id)) }; return n ? { ...s, live: { url: n.url, off: n.off, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; }));
     if (what === 'site') return await siteApi(req, res, who, [name, which]);
     if (what === 'projects') return json(res, 200, await listProjects(who));
     if (what === 'convert' && req.method === 'POST') {
-      const target = readUrl((await readJson(req)).url);
+      if (!who.user) throw refuse(401, 'Sign in with Google to build a page.', 'signin');
+      const body = await readJson(req), target = readUrl(body.url), options = readOptions(body.options);
       if (!local) await checkPublic(target);
-      if (!who.admin && store.busy(who.id)) throw refuse(409, 'Your last page is still being converted. Wait until it is done.');
+      mayBuild(who);
       const place = store.reserve(who);
-      if (!place && !who.user) throw refuse(401, 'You have used your free design. Sign in with Google to make more.', 'signin');
-      if (!place) throw refuse(402, store.allowance(who).plan === FREE ? `You have used your ${FREE.designs} free designs.` : 'You have used all the designs in your plan for this month.', 'upgrade');
-      return json(res, 202, { job: startJob(async (log, show, signal) => {
-        try { const r = await convert(target.href, log, show, signal); store.finish(place, r.name); return describe(who, r); } catch (e) { store.release(place); throw e; }
-      }, 'convert', { owner: who.id, url: target.href, onCancel: () => store.release(place) }) });
+      if (!place) throw refuse(402, store.allowance(who).plan === FREE ? 'You have used your free design.' : 'You have used all the designs in your plan for this month.', 'upgrade');
+      return json(res, 202, { job: startJob(async (log, show, signal, skipper) => {
+        try { const r = await convert(target.href, log, show, signal, options, skipper); store.finish(place, r.name); return describe(who, r); } catch (e) { store.release(place); throw e; }
+      }, 'convert', { owner: who.id, url: target.href, options, onCancel: () => store.release(place) }) });
     }
     // The owner's list of reported payments
     if (what === 'sales' && who.admin) {
@@ -289,9 +333,42 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       } catch (e) { store.mark(id, 'failed'); console.error('bKash:', e.message); throw refuse(502, 'bKash could not start the payment. Try again in a minute.'); }
     }
 
+    // Deleted designs: the list, putting one back, and removing one for good
+    if (what === 'trash') {
+      if (!who.user) throw refuse(401, 'Sign in with Google to manage your designs.', 'signin');
+      const bin = store.inTrash(who.id);
+      if (req.method === 'GET') {
+        const read = async n => { try { return describe(who, JSON.parse(await fs.readFile(path.join(output, n, 'report', 'result.json'), 'utf8'))); } catch { return null; } };
+        const pages = await Promise.all(bin.designs.map(async d => { const r = await read(d.name); return { key: d.name, title: r?.title || d.name, url: r?.url || '', deleted: d.deleted, picture: r && { base: r.base, checked: r.checked } }; }));
+        const sites = await Promise.all(bin.sites.map(async s => { const r = s.names[0] && await read(s.names[0]); return { key: s.id, site: true, title: s.title, url: s.url, deleted: s.deleted, picture: r && { base: r.base, checked: r.checked } }; }));
+        return json(res, 200, { days: TRASH_DAYS, list: [...pages, ...sites].sort((a, b) => b.deleted - a.deleted) });
+      }
+      const design = bin.designs.find(d => d.name === name), site = bin.sites.find(s => s.id === name);
+      if (!design && !site) throw refuse(404, 'Not found');
+      if (which === 'restore') { if (site) store.restoreSite(who.id, name); else store.restore(who.id, name); return json(res, 200, { restored: true }); }
+      if (which !== 'erase') throw refuse(404, 'Not found');
+      for (const n of site ? site.names : [name]) { await eraseFiles(n); store.forget(who.id, n); }
+      if (site) store.forgetSite(name);
+      return json(res, 200, { erased: true });
+    }
+
     // Everything below is about one design, and only its owner gets an answer.
     const dir = folder(name);
     if (!dir || !owns(who, name)) throw refuse(404, 'Not found');
+    if (what === 'designs' && req.method === 'POST') {
+      if (!who.user) throw refuse(401, 'Sign in with Google to manage your designs.', 'signin');
+      if (which === 'rename') {
+        const file = path.join(dir, 'report', 'result.json'), title = readTitle(await readJson(req));
+        await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, 'utf8')), title }, null, 2)); return json(res, 200, { renamed: true });
+      }
+      if (which === 'delete') {
+        if (store.siteOf(name)) throw refuse(409, 'This page is part of a website. Delete the website instead.');
+        if (local) store.take(who.id, name); // a folder made with cli.js has no owner yet
+        if (!store.trash(who.id, name)) throw refuse(409, 'This design belongs to another account.');
+        return json(res, 200, { deleted: true });
+      }
+      throw refuse(404, 'Not found');
+    }
     if (what === 'recheck' && req.method === 'POST') {
       if (!who.user) throw refuse(401, 'Sign in with Google to measure your version.', 'signin');
       return json(res, 202, { job: startJob(async log => { log('Comparing your version with the original'); return describe(who, await recheck(name)); }) });
@@ -328,7 +405,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       }
       // Built by web/: the landing page is plain HTML, the other pages are the app.
       const file = inside(PUBLIC, !parts.length ? 'landing/index.html' : APP_PAGES.includes(parts[0]) ? 'index.html' : parts.join('/'));
-      return file ? await sendFile(res, file) : json(res, 404, { error: 'Not found' });
+      if (!file || !await sendPublic(req, res, file, { version: url.searchParams.get('v'), landing: !parts.length })) json(res, 404, { error: 'Not found' });
+      return;
     } catch (e) {
       if (res.headersSent) return res.end();
       if (e.status) return json(res, e.status, { error: e.message, reason: e.reason });

@@ -3,13 +3,14 @@
 const MOVES = [[100, 'a little down'], [150, 'further down'], [500, 'down'], [900, 'far down'], [-120, 'a little up'], [-300, 'further up'], [400, 'down again'], [-9000, 'back to the top']];
 
 // With targets, the moves aim for the same scroll positions as the original had.
-export async function scrollShots(page, targets) {
+export async function scrollShots(page, targets, wanted = () => true) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.mouse.move(3, 450);
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await page.waitForTimeout(700);
   const shots = [];
   for (const [i, [plan, label]] of MOVES.entries()) {
+    if (!wanted()) return [];
     const y = () => page.evaluate(() => scrollY);
     const dy = targets && plan > -1000 ? (targets[i] - await y()) || plan : plan;
     // Small steps, because real scrolling arrives in small steps as well.

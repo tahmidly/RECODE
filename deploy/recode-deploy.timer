@@ -1,0 +1,10 @@
+# /etc/systemd/system/recode-deploy.timer
+[Unit]
+Description=Look for a new RECODE version every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target

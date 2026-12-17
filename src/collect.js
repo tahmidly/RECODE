@@ -107,10 +107,10 @@ export function collectPage() {
   // ---------- read every stylesheet into a flat rule list ----------
   const rules = [], fontFaces = [], keyframes = {}, registered = {}, lengths = new Set();
   const layerRoot = { names: [], kids: {} };
-  let anon = 0;
+  let unnamed = 0; // layers without a name
   function layerPath(parent, name) {
     let path = parent;
-    for (const n of (name ? name.split('.') : [`anon-${anon++}`])) {
+    for (const n of (name ? name.split('.') : [`anon-${unnamed += 1}`])) {
       let node = layerRoot;
       for (const k of path) node = node.kids[k];
       if (!node.kids[n]) { node.kids[n] = { names: [], kids: {} }; node.names.push(n); }

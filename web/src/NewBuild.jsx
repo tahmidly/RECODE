@@ -1,13 +1,53 @@
 import { useState } from 'react';
+import { MousePointerClick, ScanSearch, SlidersHorizontal, Smartphone, Sparkles, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { readAddress } from './UrlForm.jsx';
+import { readAddress } from '@/lib/api';
+import { fill, savedOptions, saveOptions } from '@/lib/options';
+import { Dialog } from './ui.jsx';
 
-const KINDS = [['site', 'Whole website'], ['page', 'Only this link']];
+const KINDS = [['page', 'Only this link'], ['site', 'Whole website']];
+const OPTIONS = [
+  ['motion', 'Animations', 'Parts that move or fade in', Sparkles],
+  ['effects', 'Interactivity', 'Hover effects and header on scroll', MousePointerClick],
+  ['sizes', 'Phone and tablet', 'Checks every screen size', Smartphone],
+  ['check', 'Compare with the original', 'Fixes differences, gives a score', ScanSearch],
+];
+
+const choice = 'inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-white/5 px-4 text-sm font-medium whitespace-nowrap [&>svg]:size-4';
+const Switch = ({ on }) => <span aria-hidden="true" className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors', on ? 'bg-green' : 'bg-white/15')}><span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full transition-transform', on ? 'translate-x-4 bg-night' : 'bg-white/80')} /></span>;
+
+// What to keep. Everything that is off makes the build shorter.
+function Options({ open, value, onChange, onClose }) {
+  return (
+    <Dialog open={open} onClose={onClose} label="Customize" wide>
+      <h2 className="text-lg font-medium">Customize</h2>
+      <p className="mt-1.5 text-sm text-muted">Turned off parts make it faster</p>
+      <div className="mt-5 divide-y divide-line border-y border-line">
+        {OPTIONS.map(([id, name, hint, Icon]) => {
+          const on = value[id];
+          return (
+            <label key={id} className="flex cursor-pointer items-center gap-4 py-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-green">
+              <Icon className={cn('size-5 shrink-0 transition-colors', on ? 'text-green' : 'text-muted')} aria-hidden="true" />
+              <span className="min-w-0 flex-1"><span className="block font-medium">{name}</span><span className="mt-0.5 block text-sm text-muted">{hint}</span></span>
+              <input type="checkbox" role="switch" checked={on} onChange={() => onChange({ ...value, [id]: !on })} className="sr-only" />
+              <Switch on={on} />
+            </label>
+          );
+        })}
+      </div>
+      <button type="button" onClick={onClose} className="btn-green mt-6 h-11 w-full rounded-xl text-sm font-medium">Done</button>
+    </Dialog>
+  );
+}
 
 // The one form that starts every build: an address, what to build, go.
 export default function NewBuild({ me, onSite, onPage, plans }) {
-  const [kind, setKind] = useState(me.sites ? 'site' : 'page'), [error, setError] = useState('');
+  // "Build again" in the list of designs fills in the address.
+  const [again] = useState(() => { try { const a = JSON.parse(sessionStorage.getItem('recode-again')); sessionStorage.removeItem('recode-again'); return a; } catch { return null; } });
+  const [kind, setKind] = useState(again?.kind || 'page'), [error, setError] = useState(''), [options, setOptions] = useState(savedOptions);
+  const [choosing, setChoosing] = useState(false), off = Object.values(options).filter(on => !on).length, fast = off === OPTIONS.length;
   const full = kind === 'page' && me.left === 0;
+  const choose = next => { setOptions(next); saveOptions(next); };
   function submit(e) {
     e.preventDefault();
     const url = readAddress(new FormData(e.target).get('url'));
@@ -18,9 +58,9 @@ export default function NewBuild({ me, onSite, onPage, plans }) {
     <form onSubmit={submit} noValidate aria-label="New build">
       <div className={cn('rounded-2xl border bg-panel transition-colors', error ? 'border-destructive' : 'border-white/15 focus-within:border-green')}>
         <label htmlFor="site-url" className="sr-only">Website address</label>
-        <input id="site-url" name="url" type="text" inputMode="url" autoComplete="off" spellCheck="false" placeholder="Paste a website address" onInput={() => setError('')} aria-invalid={!!error} aria-describedby={error ? 'site-url-error' : undefined}
+        <input id="site-url" name="url" type="text" inputMode="url" autoComplete="off" spellCheck="false" defaultValue={again?.url} placeholder="Paste a website address" onInput={() => setError('')} aria-invalid={!!error} aria-describedby={error ? 'site-url-error' : undefined}
           className="block h-20 w-full min-w-0 bg-transparent px-5 text-xl tracking-tight outline-none placeholder:text-white/40 sm:h-24 sm:px-7 sm:text-2xl" />
-        <div className="flex items-center justify-between gap-3 p-3 max-sm:flex-col max-sm:items-stretch sm:px-4 sm:pb-4">
+        <div className="flex flex-wrap items-center gap-3 p-3 max-sm:flex-col max-sm:items-stretch sm:px-4 sm:pb-4">
           <fieldset className="flex rounded-xl bg-white/5 p-1">
             <legend className="sr-only">What to build</legend>
             {KINDS.map(([k, name]) => (
@@ -30,13 +70,18 @@ export default function NewBuild({ me, onSite, onPage, plans }) {
               </label>
             ))}
           </fieldset>
+          <div className="flex gap-2 max-sm:[&>*]:flex-1 max-sm:[&>*]:justify-center sm:mr-auto">
+            <button type="button" onClick={() => setChoosing(true)} className={choice}><SlidersHorizontal aria-hidden="true" />Customize{off > 0 && !fast && <span className="text-green">{`${off} off`}</span>}</button>
+            <label className={cn(choice, 'has-focus-visible:outline-2 has-focus-visible:outline-green')}><Zap className={fast ? 'text-green' : undefined} aria-hidden="true" />Make it fast<input type="checkbox" role="switch" checked={fast} onChange={() => choose(fill(fast))} className="sr-only" /><Switch on={fast} /></label>
+          </div>
           {full
             ? <button type="button" onClick={plans} className="btn-green h-12 rounded-xl px-7 font-medium">See plans</button>
             : <button className="btn-green h-12 rounded-xl px-7 font-medium sm:min-w-40">{kind === 'site' ? 'Find pages' : 'Build page'}</button>}
         </div>
       </div>
+      <Options open={choosing} value={options} onChange={choose} onClose={() => setChoosing(false)} />
       {error && <p id="site-url-error" role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
-      {full && <p className="mt-3 text-sm text-muted">You have used every design in your {me.planName} plan.</p>}
+      {full && <p className="mt-3 text-sm text-muted">{`You have used every design in your ${me.planName} plan.`}</p>}
     </form>
   );
 }

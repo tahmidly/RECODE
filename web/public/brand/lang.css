@@ -1,0 +1,13 @@
+/* The Bangla font, the look of Bangla text and the language switch. Used by the landing page and the app. */
+@font-face { font-family: "Noto Serif Bengali"; src: url("/brand/fonts/noto-serif-bengali.woff2"); font-weight: 400 700; font-display: swap; unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC; }
+
+html[lang="bn"] { --font-main: "Noto Serif Bengali", Geist, sans-serif; --font-heading: "Noto Serif Bengali", Geist, sans-serif; --font-sans: "Noto Serif Bengali", "Geist Variable", system-ui, sans-serif; }
+/* Bangla shows the font as it was drawn: no letter spacing, no made-up bold or slanted letters */
+html[lang="bn"] body :not([translate="no"], [translate="no"] *, .CodeMirror *) { letter-spacing: normal !important; word-spacing: normal !important; font-synthesis: none; }
+html[lang="bn"] :is(h1, h2, h3):not([translate="no"]) { font-weight: 600; }
+
+.lang-switch { display: inline-flex; flex-shrink: 0; padding: 3px; background: rgb(255 255 255 / 0.06); border: 1px solid rgb(255 255 255 / 0.12); border-radius: 10px; pointer-events: auto; }
+.lang-switch button { height: 28px; padding: 0 9px; font: 600 12px/1 Geist, "Geist Variable", "Noto Serif Bengali", sans-serif; color: rgb(255 255 255 / 0.65); background: none; border: 0; border-radius: 7px; cursor: pointer; transition: color 0.2s, background-color 0.2s; }
+.lang-switch button:hover { color: #fff; }
+.lang-switch button[aria-pressed="true"] { color: #03140a; background: #2ef58e; }
+.lang-switch button:focus-visible { outline: 2px solid #2ef58e; outline-offset: 2px; }

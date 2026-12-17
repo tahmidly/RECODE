@@ -1,0 +1,13 @@
+# /etc/systemd/system/recode-deploy.service
+[Unit]
+Description=Put the newest RECODE version live
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/recode-deploy
+TimeoutStartSec=40m
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryMax=700M

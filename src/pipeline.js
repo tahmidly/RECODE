@@ -7,6 +7,7 @@ import { tidyStyles, repair } from './refine.js';
 import { compareAside } from './compare.js';
 import { writeReport } from './report.js';
 import { scrollShots } from './scrollcheck.js';
+import { leaveOut, readOptions } from './options.js';
 
 export const OUTPUT = path.resolve(import.meta.dirname, '..', 'output');
 const MIME = { js: 'text/javascript', html: 'text/html', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml',
@@ -35,9 +36,10 @@ async function openSite(browser, read) {
 }
 
 // One tab for all widths, one after the other: four tabs at once need four times the memory.
-async function score(site, shots) {
+async function score(site, shots, wanted = () => true) {
   const result = {};
-  for (const w of WIDTHS.filter(w => shots[w])) { // older projects were not measured at every width
+  for (const w of WIDTHS.filter(w => shots[w])) { // not every project has every width
+    if (!wanted()) break;
     await site.load(w);
     const shot = await shoot(site.page, w);
     result[w] = { ...await compareAside(shots[w], shot), shot };
@@ -51,8 +53,9 @@ async function scoreScroll(site, originals) {
   const mine = await scrollShots(site.page, originals.map(o => o.y));
   return Promise.all(originals.map(async (o, i) => ({ label: o.label, y: [o.y, mine[i].y], original: o.shot, rebuilt: mine[i].shot, ...await compareAside(o.shot, mine[i].shot) })));
 }
-const total = r => WIDTHS.reduce((s, w) => s + r[w].badPixels, 0);
-const summary = r => WIDTHS.map(w => `${w}px ${r[w].match}%`).join(', ');
+const measured = r => WIDTHS.filter(w => r[w]);
+const total = r => measured(r).reduce((s, w) => s + r[w].badPixels, 0);
+const summary = r => measured(r).map(w => `${w}px ${r[w].match}%`).join(', ');
 
 async function freeFolder(url) {
   const u = new URL(url);
@@ -63,7 +66,9 @@ async function freeFolder(url) {
 }
 
 // show(picture, label, width) gets a picture of the page whenever there is a new one.
-export async function convert(url, log = () => {}, show = () => {}, signal = null) {
+// options: what to leave out (options.js). skipped: a set of steps that can grow while this runs.
+export async function convert(url, log = () => {}, show = () => {}, signal = null, options = {}, skipped = new Set()) {
+  const keep = readOptions(options), want = part => keep[part] && !skipped.has(part), check = () => want('check');
   const started = Date.now(), browser = await launch();
   let data;
   // Cancelling closes Chrome, which ends whatever step is running.
@@ -71,7 +76,8 @@ export async function convert(url, log = () => {}, show = () => {}, signal = nul
   signal?.addEventListener('abort', stop, { once: true });
   try {
     signal?.throwIfAborted();
-    data = await capture(browser, url, log, show);
+    data = await capture(browser, url, log, show, want);
+    leaveOut(data, keep);
     const model = await prepare(data, log);
     await data.close(); // the original is not needed any more
     const helper = await (await browser.newContext()).newPage();
@@ -86,22 +92,28 @@ export async function convert(url, log = () => {}, show = () => {}, signal = nul
     await build();
     log(`Removed ${removed} unneeded declarations`);
 
-    log('Comparing with the original');
-    let best = await score(site, data.shots); show(best[1440].shot, 'Rebuilt page', 1440);
-    log(`Match: ${summary(best)}`);
-    let only = WIDTHS;
-    for (let pass = 1; pass <= 3 && total(best) > 0; pass++) {
+    const widths = WIDTHS.filter(w => data.shots[w]);
+    let best = {}, picture = null;
+    if (check()) {
+      log('Comparing with the original');
+      best = await score(site, data.shots, check);
+      if (best[1440]) { show(best[1440].shot, 'Rebuilt page', 1440); log(`Match: ${summary(best)}`); }
+    }
+    let only = widths;
+    for (let pass = 1; check() && pass <= 3 && total(best) > 0; pass++) {
       const before = new Map(Object.values(model.nodes).map(n => [n.id, structuredClone(n.entries)]));
       const fixes = await repair(site, model, only);
       if (!fixes) break;
       log(`Repair pass ${pass}: ${fixes} corrections`);
       await build();
-      const next = await score(site, data.shots);
-      const better = WIDTHS.filter(w => next[w].badPixels < best[w].badPixels);
-      if (better.length < WIDTHS.length && WIDTHS.some(w => next[w].badPixels > best[w].badPixels * 1.02 + 50)) {
+      const next = await score(site, data.shots, check);
+      // Skipped halfway: these corrections were never measured, so the last measured version is used.
+      if (measured(next).length < widths.length) { for (const [id, e] of before) model.nodes[id].entries = e; break; }
+      const better = widths.filter(w => next[w].badPixels < best[w].badPixels);
+      if (better.length < widths.length && widths.some(w => next[w].badPixels > best[w].badPixels * 1.02 + 50)) {
         for (const [id, e] of before) model.nodes[id].entries = e;
         // Good for some screens and bad for others: try again with only the good ones.
-        if (better.length && only === WIDTHS) { only = better; await build(); continue; }
+        if (better.length && only === widths) { only = better; await build(); continue; }
         log('No further improvement, keeping the previous version');
         break;
       }
@@ -112,8 +124,9 @@ export async function convert(url, log = () => {}, show = () => {}, signal = nul
 
     log('Saving files');
     out = await render(model, helper);
-    log('Comparing while scrolling');
-    const scroll = await scoreScroll(site, data.scrollShots);
+    if (!best[1440]) { await site.load(1440); picture = await shoot(site.page, 1440); show(picture, 'Rebuilt page', 1440); }
+    let scroll = null;
+    if (check() && data.scrollShots?.length) { log('Comparing while scrolling'); scroll = await scoreScroll(site, data.scrollShots); }
     signal?.throwIfAborted(); // from here on the result is saved
     const name = await freeFolder(url), dir = path.join(OUTPUT, name);
     await fs.mkdir(path.join(dir, 'css'), { recursive: true });
@@ -126,7 +139,7 @@ export async function convert(url, log = () => {}, show = () => {}, signal = nul
       await fs.mkdir(path.dirname(to), { recursive: true });
       await fs.writeFile(to, a.body);
     }
-    const meta = await writeReport(dir, { name, url: data.url, title: model.title, seconds: Math.round((Date.now() - started) / 1000) }, best, data.shots, scroll);
+    const meta = await writeReport(dir, { name, url: data.url, title: model.title, seconds: Math.round((Date.now() - started) / 1000), widths }, best, data.shots, scroll, picture);
     return meta;
   } finally {
     signal?.removeEventListener('abort', stop);
