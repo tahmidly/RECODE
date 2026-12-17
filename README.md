@@ -70,6 +70,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now recode-deploy.timer
 journalctl -u recode-deploy     # what happened
 ```
 
+A version that was refused is not tried again. After fixing the cause, push again, or run `sudo rm /var/lib/recode-deploy/bad && sudo systemctl start recode-deploy`.
+
 The script itself is installed by hand, so a push can never change what runs as root. Build the pages (`cd web && npx vite build`) before a push: the server only copies `public/`.
 
 ### Behind Cloudflare
