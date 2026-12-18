@@ -58,6 +58,9 @@ select option { color: #fff; background: #0b100e; }
 .menu > :is(a, button):is(:hover, :focus-visible) { background: rgb(255 255 255 / 0.07); outline: none; }
 .menu svg { flex-shrink: 0; width: 16px; height: 16px; opacity: 0.7; }
 .menu hr { margin: 6px 0; border-color: var(--color-line); }
+.menu.wide { width: min(300px, calc(100vw - 24px)); }
+.menu.wide > button { align-items: flex-start; }
+.menu.wide > button svg { margin-top: 2px; }
 
 .live-screen { container-type: size; }
 .live-picture { animation: live-in 0.5s ease-out, live-pan 16s 1s ease-in-out infinite alternate; }

@@ -42,7 +42,8 @@ function script(file) {
     else if (n.type === 'VariableDeclarator' && /^[A-Z_]{3,}$/.test(n.id.name || '') && n.init) visit(n.init, l => { if (l.type === 'Literal' && typeof l.value === 'string' && /^([A-Z1-9][\w ,.'-]*|[A-Z].*[.?])$/.test(l.value)) add(l.value, where); });
   });
 }
-for (const f of fs.readdirSync(new URL('../src', import.meta.url))) if (f.endsWith('.js') && !['report.js', 'capture-worker.js'].includes(f)) script(`src/${f}`);
+// report.js and the two export converters write files for developers, not texts people read in RECODE.
+for (const f of fs.readdirSync(new URL('../src', import.meta.url))) if (f.endsWith('.js') && !['report.js', 'capture-worker.js', 'nextjs.js', 'tailwind.js'].includes(f)) script(`src/${f}`);
 for (const dir of ['web/src', 'web/src/lib']) for (const f of fs.readdirSync(new URL(`../${dir}`, import.meta.url))) if (/\.jsx?$/.test(f)) script(`${dir}/${f}`);
 // The landing page: its own texts, then what its script writes
 const page = read('web/public/landing/index.html').replace(/<!--[\s\S]*?-->|<(script|style|svg)\b[\s\S]*?<\/\1>/g, '').replace(/<(\w+)\b[^>]*translate="no"[^>]*>[\s\S]*?<\/\1>/g, '');
@@ -53,7 +54,7 @@ for (const m of page.matchAll(/(?:placeholder|aria-label|alt|title)="([^"]+)"/g)
 
 let bad = 0; const fail = (title, list) => { if (list.length) { bad += list.length; console.log(`\n${title}: ${list.length}\n${list.join('\n')}`); } };
 // Words that are easier to read in English letters stay English on purpose.
-const EMPTY_OK = new Set(['RECODE', 'Wide', 'Desktop', 'Tablet', 'Phone', 'Layout', 'Fonts', 'Hover', 'Scroll', 'Customize', 'Make it fast', 'Animations', 'Interactivity', 'Measure', 'Trash', 'Screen width']);
+const EMPTY_OK = new Set(['RECODE', 'Wide', 'Desktop', 'Tablet', 'Phone', 'Layout', 'Fonts', 'Hover', 'Scroll', 'Customize', 'Fast mode', 'Animations', 'Interactivity', 'Measure', 'Trash', 'Screen width']);
 fail('Bangla text is empty or has no Bangla letter', Object.entries(words).filter(([k, v]) => !EMPTY_OK.has(k) && !BENGALI.test(v)).map(([k]) => `  ${k}`));
 const keys = []; visit(parseAst(dictionary), (n, up) => { if (n.type === 'Property' && up.at(-2)?.key?.name === 'words') keys.push(n.key.name ?? n.key.value); });
 fail('The same text twice in bn.js', [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))].map(k => `  ${k}`));

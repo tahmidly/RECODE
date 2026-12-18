@@ -75,6 +75,11 @@ async function zipProject(dir) {
   }
   return Buffer.from(zipSync(files));
 }
+// What one design can be downloaded as. nextjs.js is loaded only when it is asked for.
+const ZIP_FORMATS = {
+  html: { suffix: '', make: dir => zipProject(dir) },
+  next: { suffix: '-nextjs', make: async (dir, name) => { const { nextProject } = await import('./nextjs.js'); return Buffer.from(zipSync(await nextProject(dir, { name }))); } },
+};
 
 export function createApp({ port, appUrl, output, store, auth, pay, number = null, secret, convert, recheck, findPages, local = false }) {
   const home = new URL(appUrl), origins = [...new Set([home.origin, `http://localhost:${port}`, `http://127.0.0.1:${port}`])], hosts = origins.map(o => new URL(o).host);
@@ -397,9 +402,11 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     }
     if (what === 'zip') {
       if (!who.user) throw refuse(401, 'Sign in with Google to download.', 'signin');
-      const body = await zipProject(dir);
+      const format = url.searchParams.get('format') || 'html';
+      if (!Object.hasOwn(ZIP_FORMATS, format)) throw refuse(400, 'That download format is not available.');
+      const body = await ZIP_FORMATS[format].make(dir, name);
       if (!store.download(who, name)) throw refuse(402, 'You have used your free download. Pick a plan to download every design.', 'upgrade');
-      res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${name}.zip"` });
+      res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${name}${ZIP_FORMATS[format].suffix}.zip"` });
       return res.end(body);
     }
     throw refuse(404, 'Not found');

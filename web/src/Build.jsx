@@ -3,7 +3,7 @@ import { ChevronDown, Download, LoaderCircle, X } from 'lucide-react';
 import { api, cancelJob, followJob, host, runJob, startJob } from '@/lib/api';
 import { savedOptions } from '@/lib/options';
 import { cn } from '@/lib/utils';
-import { asIs, box, button, shortPath, Waiting } from './ui.jsx';
+import { asIs, box, button, Formats, shortPath, Waiting } from './ui.jsx';
 import { LiveBuild, PageList, partDone, Scores, widthsOf } from './Building.jsx';
 import Compare from './Compare.jsx';
 import NewBuild from './NewBuild.jsx';
@@ -82,6 +82,7 @@ function BuildSite({ site, cancel, reload }) {
 }
 
 function Ready({ page, site, download, onAgain }) {
+  const [formats, setFormats] = useState(null);
   const done = site ? site.pages.filter(p => p.name).length : 1, total = site ? site.pages.length : 1;
   const heading = !site ? 'Your page is ready' : done === total ? 'Your website is ready' : done ? `${done} of ${total} pages are ready` : 'No page could be built';
   return (
@@ -91,12 +92,13 @@ function Ready({ page, site, download, onAgain }) {
         <div className="flex flex-wrap gap-2">
           <button onClick={onAgain} className={button}>New build</button>
           {page && <a href={`/studio#${page.name}`} className={button}>Open in studio</a>}
-          {done > 0 && <button onClick={download} className="btn-green inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-medium"><Download className="size-4" aria-hidden="true" />Download ZIP</button>}
+          {done > 0 && <button onClick={e => { if (download() === true) setFormats(e.currentTarget); }} aria-haspopup={site ? undefined : 'menu'} aria-expanded={site ? undefined : !!formats} className="btn-green inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-medium"><Download className="size-4" aria-hidden="true" />Download ZIP{!site && <ChevronDown className={`-mr-1 size-4 transition-transform ${formats ? 'rotate-180' : ''}`} aria-hidden="true" />}</button>}
         </div>
       </div>
       {page && <Compare page={page} className="aspect-[16/9] max-sm:aspect-[4/5]" />}
       {page && (widthsOf(page).length ? <Scores list={widthsOf(page)} className="mt-5" /> : <p className="mt-4 text-sm text-muted">Not compared yet. Choose Measure in the studio to get a score.</p>)}
       {site && (total > 1 || done < total) && <div className={cn(box, 'mt-6 overflow-hidden')}><PageList site={site} /></div>}
+      <Formats at={formats} onPick={download} onClose={() => setFormats(null)} />
     </section>
   );
 }
@@ -180,7 +182,7 @@ export default function Build({ me, sites, projects, reload, download, downloadS
       {step === 'choose' && <Choose key={found.url} found={found} busy={busy} onBuild={buildSite} onCancel={close} />}
       {step === 'page' && <Progress title={host(page.url)} done={partDone(page.log, page.off) * 100} cancel={() => cancelJob(page.id).catch(fail)}><LiveBuild key={page.id} {...page} address={`/api/jobs/${page.id}`} /></Progress>}
       {step === 'site' && <BuildSite site={current} cancel={cancelSite} reload={reload} />}
-      {step === 'ready' && <Ready page={result} site={ready ? null : finished} download={() => (ready ? download(ready) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} />}
+      {step === 'ready' && <Ready page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} />}
       {step === 'form' && <Recent projects={projects} go={go} />}
     </div>
   );

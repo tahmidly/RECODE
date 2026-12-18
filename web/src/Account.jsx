@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, CreditCard, LayoutGrid, LoaderCircle, LogOut, Plus, Receipt, User } from 'lucide-react';
-import { api, getProjects } from '@/lib/api';
+import { api, getProjects, saveZip } from '@/lib/api';
 import { fromPage, getConfig, getMe, leftText, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
 import Brand from './Brand.jsx';
-import { AccountMenu, Avatar, box, button, day, Gate, LangSwitch, Waiting } from './ui.jsx';
+import { AccountMenu, Avatar, button, day, Gate, Waiting, zipUrl } from './ui.jsx';
 import Build from './Build.jsx';
 import { PayWindow, Sales } from './Pay.jsx';
 import Designs, { worthShowing } from './Designs.jsx';
@@ -18,12 +18,12 @@ const SECTIONS = [
   ['profile', 'Account', User],
 ];
 const MOVED = { websites: '', payments: 'plans' }; // addresses of earlier versions
-// id, name, price in taka, designs, downloads, whole websites
+// id, name, price in taka, designs, downloads, whole websites, who it is for, what it includes (as on the landing page)
 const PLANS = [
-  ['free', 'Free', 0, '1 in total', '1 in total', false],
-  ['starter', 'Starter', 99, '5', 'All', false],
-  ['plus', 'Plus', 299, '15', 'All', false],
-  ['pro', 'Premium', 999, 'Unlimited', 'All', true],
+  ['free', 'Free', 0, '1 in total', '1 in total', false, 'To try it out', ['1 design', 'Edit the HTML and CSS', 'Download as ZIP', 'HTML and CSS, or Next.js + Tailwind']],
+  ['starter', 'Starter', 99, '5', 'All', false, 'For a landing page or two', ['5 designs', 'Edit the HTML and CSS', 'Download all of them', 'HTML and CSS, or Next.js + Tailwind']],
+  ['plus', 'Plus', 299, '15', 'All', false, 'For freelancers', ['15 designs', 'Edit the HTML and CSS', 'Download all of them', 'HTML and CSS, or Next.js + Tailwind']],
+  ['pro', 'Premium', 999, 'Unlimited', 'All', true, 'For whole websites', ['Unlimited designs', 'Up to 50 pages per website', 'One ZIP with working links', 'HTML and CSS, or Next.js + Tailwind']],
 ];
 const PLAN_NAME = Object.fromEntries(PLANS.map(([id, name]) => [id, name]));
 const PAYMENT = {
@@ -53,7 +53,6 @@ function Plans({ me, chosen, payments, reload }) {
     setBusy(id); setError('');
     try { location.href = (await (await api(`/api/pay/${id}`, { method: 'POST' })).json()).url; } catch (e) { setError(e.message); setBusy(''); }
   }
-  const cell = 'flex justify-between gap-4 md:block', label = 'text-muted md:sr-only';
   return (
     <>
       {error && <p role="alert" className="mb-5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
@@ -66,28 +65,27 @@ function Plans({ me, chosen, payments, reload }) {
           {me.ends && <p className="mt-3 text-sm text-muted">{`${me.planName} ends on ${day(me.ends)}. It does not renew by itself.`}</p>}
         </div>
       )}
-      <div role="table" aria-label="Plans" className={cn(box, 'overflow-hidden text-sm')}>
-        <div role="row" className="grid grid-cols-[1.3fr_1fr_1fr_1.1fr_1fr_13rem] gap-4 border-b border-line px-6 py-3.5 text-muted max-md:hidden">
-          {['Plan', 'Designs', 'Downloads', 'Whole websites', '30 days'].map(t => <span role="columnheader" key={t}>{t}</span>)}<span role="columnheader" className="sr-only">Pay</span>
-        </div>
-        {PLANS.map(([id, name, price, designs, downloads, sites]) => {
-          const mine = me.plan === id, main = id === 'plus';
+      {/* The same cards as the pricing on the landing page. */}
+      <ul aria-label="Plans" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {PLANS.map(([id, name, price, , , , forWhom, features]) => {
+          const mine = me.plan === id, main = id === 'plus', tag = mine ? 'Your plan' : chosen === id ? 'Chosen' : main ? 'Recommended' : '';
           return (
-            <div role="row" key={id} className={cn('grid items-center gap-4 border-b border-line px-5 py-5 last:border-b-0 md:grid-cols-[1.3fr_1fr_1fr_1.1fr_1fr_13rem] md:px-6', (main || chosen === id) && 'bg-green/6')}>
-              <div role="cell" className="flex items-baseline gap-2.5"><span className="text-base font-medium">{name}</span>{mine ? <span className="text-green">Your plan</span> : chosen === id ? <span className="text-green">Chosen</span> : main && <span className="text-green">Recommended</span>}</div>
-              <div role="cell" className={cell}><span className={label}>Designs</span><span>{designs}</span></div>
-              <div role="cell" className={cell}><span className={label}>Downloads</span><span>{downloads}</span></div>
-              <div role="cell" className={cell}><span className={label}>Whole websites</span><span>{sites ? <span className="inline-flex items-center gap-2"><Check className="size-4 text-green" aria-hidden="true" />Up to 50 pages</span> : <span className="text-white/45">No</span>}</span></div>
-              <div role="cell" className={cell}><span className={label}>30 days</span><span className="text-lg font-medium tabular-nums">৳{price}</span></div>
-              <div role="cell">{price > 0 && (
-                <button onClick={() => buy(id)} disabled={!!busy || !payments || !!review} className={cn('flex h-11 w-full items-center justify-center gap-2 rounded-xl font-medium disabled:opacity-50', main ? 'btn-green' : 'btn-line border border-line bg-white/5')}>
+            <li key={id} className={cn('flex flex-col rounded-[22px] border bg-[#080b0a] p-7', main || chosen === id || mine ? 'border-green' : 'border-line')}>
+              <h2 className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 text-[22px] font-medium tracking-tight">{name}{tag && <span className={cn('rounded-lg px-2.5 py-1 text-[13px] font-semibold tracking-normal', main && !mine && chosen !== id ? 'bg-green text-night' : 'bg-green/15 text-green')}>{tag}</span>}</h2>
+              <p className="mt-1.5 text-sm text-muted">{forWhom}</p>
+              <p className="mt-6 mb-6 text-sm whitespace-nowrap text-muted"><span className="text-[42px] leading-none font-medium tracking-[-0.04em] text-ink tabular-nums">৳{price}</span> {price ? '/ 30 days' : '/ no end date'}</p>
+              <ul className="mb-8 grid gap-3 text-sm">
+                {features.map(t => <li key={t} className="flex items-center gap-2.5"><Check className="size-[18px] shrink-0 text-green" aria-hidden="true" />{t}</li>)}
+              </ul>
+              {price > 0 ? (
+                <button onClick={() => buy(id)} disabled={!!busy || !payments || !!review} className={cn('mt-auto flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium disabled:opacity-50', main ? 'btn-green' : 'btn-line border border-line bg-white/5')}>
                   {busy === id && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{!payments ? 'Opens soon' : mine ? 'Add 30 more days' : `Pay ৳${price} with bKash`}
                 </button>
-              )}</div>
-            </div>
+              ) : <p className="mt-auto grid h-12 place-items-center rounded-xl border border-line text-sm text-muted">{mine ? 'Your plan' : 'Included for everyone'}</p>}
+            </li>
           );
         })}
-      </div>
+      </ul>
       {!payments && me.plan === 'admin' && <p role="status" className="mt-4 text-sm text-muted">You own RECODE, so everything is open for you. Customers can pay once BKASH_NUMBER is in the .env file.</p>}
       {me.payments?.length > 0 && (
         <section aria-labelledby="payments" className="mt-12">
@@ -151,6 +149,7 @@ const HEAD = { '': 'New build', designs: 'Designs', plans: 'Plan', sales: 'Payme
 
 export default function Account() {
   const [query] = useState(() => new URLSearchParams(location.search)), chosen = query.get('plan'), payment = PAYMENT[query.get('payment')];
+  const [toast, setToastState] = useState({}), setToast = (text, error = false) => setToastState({ text, error });
   const [place, setPlace] = useState(readPlace), [notice, setNotice] = useState(!!payment), title = useRef(null);
   // The page already holds the first data, so nothing has to wait for the server.
   const [me, setMe] = useState(() => fromPage('me') || null), [projects, setProjects] = useState(() => fromPage('projects') || null), [sites, setSites] = useState(() => fromPage('sites') || null), [config, setConfig] = useState(() => fromPage('config') || {}), [error, setError] = useState(''), [gate, setGate] = useState(null);
@@ -185,9 +184,14 @@ export default function Account() {
     setPlace(id); setNotice(false); scrollTo({ top: 0, behavior: 'instant' });
     requestAnimationFrame(() => title.current?.focus({ preventScroll: true }));
   }
-  function download(p) {
-    if (me.downloadsLeft === 0 && !me.downloaded.includes(p.name)) return setGate({ reason: 'upgrade', text: 'You have used your free download. Pick a plan to download every design.' });
-    location.href = `/api/zip/${p.name}`; setTimeout(() => getMe(true).then(setMe).catch(() => {}), 1500);
+  // Without a format it only checks that the design may be downloaded, so the formats can be shown.
+  function download(p, format) {
+    if (me.downloadsLeft === 0 && !me.downloaded.includes(p.name)) { setGate({ reason: 'upgrade', text: 'You have used your free download. Pick a plan to download every design.' }); return false; }
+    if (!format) return true;
+    setToast('Preparing your download');
+    saveZip(zipUrl(p.name, format)).then(() => { setToast(''); getMe(true).then(setMe).catch(() => {}); })
+      .catch(e => { setToast(''); if (e.reason) setGate({ reason: e.reason, text: e.message }); else setToast(e.message, true); });
+    return true;
   }
 
   function downloadSite(s) {
@@ -206,9 +210,8 @@ export default function Account() {
             </Go>
           ))}
         </nav>
-        <div className="mt-auto px-2 pb-4"><LangSwitch /></div>
         {me?.user && (
-          <div className="flex items-center gap-3 border-t border-line px-2 pt-4">
+          <div className="mt-auto flex items-center gap-3 border-t border-line px-2 pt-4">
             <Avatar user={me.user} className="size-9" />
             <div className="min-w-0 flex-1"><p translate="no" className="truncate text-sm font-medium">{me.user.name}</p><p className="truncate text-xs text-muted">{`${me.planName} plan`}</p></div>
             {!config.local && <button onClick={() => signOut()} aria-label="Sign out" title="Sign out" className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-green"><LogOut className="size-4" aria-hidden="true" /></button>}
@@ -217,7 +220,7 @@ export default function Account() {
       </aside>
 
       <div className="min-w-0">
-        <header className="flex h-18 items-center justify-between gap-4 border-b border-line px-5 lg:hidden"><Brand to="/account" onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(''); }} /><div className="flex items-center gap-3"><LangSwitch /><AccountMenu me={me} local={config.local} /></div></header>
+        <header className="flex h-18 items-center justify-between gap-4 border-b border-line px-5 lg:hidden"><Brand to="/account" onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(''); }} /><AccountMenu me={me} local={config.local} /></header>
         <main className="mx-auto max-w-6xl px-5 pt-8 pb-28 sm:px-8 lg:px-10 lg:pt-10 lg:pb-14">
           {error && <p role="alert" className="mb-6 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
           {loading && !error && <Waiting page text="Loading your account" />}
@@ -245,6 +248,7 @@ export default function Account() {
           <Go key={id} to={id} go={go} aria-current={place === id ? 'page' : undefined} className={cn('flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium', place === id ? 'text-green' : 'text-muted')}><Icon className="size-5" aria-hidden="true" />{name}</Go>
         ))}
       </nav>
+      {toast.text && <p role={toast.error ? 'alert' : 'status'} className={`fixed bottom-5 left-1/2 z-40 -translate-x-1/2 rounded-xl border bg-panel px-4 py-3 text-sm ${toast.error ? 'border-destructive/50 text-destructive' : 'border-line'}`}>{toast.text}</p>}
       <Gate gate={gate} next="/account" onClose={() => { setGate(null); sessionStorage.removeItem('recode-site'); sessionStorage.removeItem('recode-url'); }} />
     </div>
   );

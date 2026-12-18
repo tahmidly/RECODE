@@ -11,12 +11,12 @@ import 'codemirror/mode/htmlmixed/htmlmixed';
 import 'codemirror/addon/dialog/dialog';
 import 'codemirror/addon/search/searchcursor';
 import 'codemirror/addon/search/search';
-import { api, getProjects, runJob } from '@/lib/api';
+import { api, getProjects, runJob, saveZip } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { fromPage, getConfig, getMe } from '@/lib/account';
 import { useMotionChoice } from '@/lib/motion';
 import Brand from './Brand.jsx';
-import { AccountMenu, button, Gate, GateText, LangSwitch, Waiting } from './ui.jsx';
+import { AccountMenu, button, Formats, Gate, GateText, Waiting, zipUrl } from './ui.jsx';
 
 const WIDTHS = [[1920, 'Wide', Monitor], [1440, 'Desktop', Laptop], [768, 'Tablet', Tablet], [390, 'Phone', Smartphone]];
 const VIEWS = [['rebuilt', 'Rebuilt', Sparkles], ['original', 'Original', Globe], ['diff', 'Difference', Contrast]];
@@ -106,7 +106,7 @@ export default function Studio() {
   const [busy, setBusy] = useState(false), [note, setNote] = useState(null);
   const [width, setWidth] = useState(1440), [view, setView] = useState('rebuilt'), [file, setFile] = useState('html');
   const [version, setVersion] = useState(0), [dirty, setDirty] = useState(false);
-  const [me, setMe] = useState(null), [local, setLocal] = useState(false), [gate, setGate] = useState(null), [failed, setFailed] = useState(false);
+  const [me, setMe] = useState(null), [local, setLocal] = useState(false), [gate, setGate] = useState(null), [failed, setFailed] = useState(false), [formats, setFormats] = useState(null);
   const host_ = useRef(null), editor = useRef(null), saved = useRef({}), started = useRef(false), saveRef = useRef(null);
 
   const refresh = useCallback(async () => { const first = [fromPage('me'), fromPage('projects')], [m, list] = first.every(Boolean) ? first : await Promise.all([getMe(), getProjects()]); setMe(m); setProjects(list); return [list, m]; }, []);
@@ -149,13 +149,16 @@ export default function Studio() {
     setBusy(false);
   }
 
-  async function download(e) {
-    e.preventDefault();
+  function chooseFormat(e) {
     if (project.locked) return setGate({ reason: 'signin', text: 'A free account lets you download one design as a ZIP, with HTML, CSS, images and fonts.' });
     if (me?.downloadsLeft === 0 && !me.downloaded.includes(project.name)) return setGate({ reason: 'upgrade', text: 'You have used your free download. Pick a plan to download every design.' });
+    setFormats(e.currentTarget);
+  }
+  async function download(format) {
     if (dirty && !await save()) return;
-    location.href = `/api/zip/${project.name}`;
-    setTimeout(() => getMe().then(setMe).catch(() => {}), 1500);
+    setNote({ text: 'Preparing your download' });
+    try { await saveZip(zipUrl(project.name, format)); setNote(null); getMe().then(setMe).catch(() => {}); }
+    catch (e) { setNote(null); fail(e); }
   }
 
   const ready = project && docs, cssLocked = ready && project.locked && file === 'css';
@@ -183,7 +186,6 @@ export default function Studio() {
               <ChevronDown className="pointer-events-none absolute top-3 right-2 size-4 text-muted" aria-hidden="true" />
             </div>
           )}
-          <div className="ml-auto shrink-0 sm:hidden"><LangSwitch /></div>
         </div>
         {ready && (
           <div className="max-xl:order-last max-xl:w-full">
@@ -195,10 +197,10 @@ export default function Studio() {
             <a href="/account" aria-label="New build" title="New build" className={cn(button, 'w-10 justify-center px-0')}><Plus aria-hidden="true" /></a>
             {!project.locked && <button className={cn(button, 'max-sm:w-10 max-sm:justify-center max-sm:px-0')} disabled={busy} onClick={measure} aria-label="Measure" title="Compare with the original again"><RefreshCw className={busy ? 'animate-spin' : ''} aria-hidden="true" /><span className="max-sm:hidden">Measure</span></button>}
             {!project.locked && <button className={cn(button, dirty && 'border-green text-green hover:border-green', 'max-sm:w-10 max-sm:justify-center max-sm:px-0')} disabled={!dirty} onClick={save} aria-label="Save"><Save aria-hidden="true" /><span className="max-sm:hidden">Save</span></button>}
-            <a className="btn-green inline-flex h-10 items-center gap-3 rounded-xl py-1 pr-1 pl-4 text-sm font-medium" href={`/api/zip/${project.name}`} onClick={download}>
-              ZIP<span className="grid size-8 place-items-center rounded-lg bg-night text-green">{project.locked ? <Lock className="size-4" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}</span>
-            </a>
-            <div className="max-sm:hidden"><LangSwitch /></div>
+            <button className="btn-green inline-flex h-10 items-center gap-3 rounded-xl py-1 pr-1 pl-4 text-sm font-medium" onClick={chooseFormat} aria-haspopup={project.locked ? 'dialog' : 'menu'} aria-expanded={!!formats}>
+              ZIP{!project.locked && <ChevronDown className={`-ml-1.5 size-4 transition-transform ${formats ? 'rotate-180' : ''}`} aria-hidden="true" />}<span className="grid size-8 place-items-center rounded-lg bg-night text-green">{project.locked ? <Lock className="size-4" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}</span>
+            </button>
+            <Formats at={formats} onPick={download} onClose={() => setFormats(null)} />
             <AccountMenu me={me} local={local} />
           </div>
         )}

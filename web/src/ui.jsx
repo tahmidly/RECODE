@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { LoaderCircle, Lock, X } from 'lucide-react';
+import { Atom, FileCode2, LoaderCircle, Lock, X } from 'lucide-react';
 import { initials, leftText, signInWithGoogle, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
 
@@ -31,6 +31,35 @@ export function Dialog({ open, onClose, label, wide, children }) {
     <dialog ref={dialog} onClose={onClose} onClick={e => { if (e.target === dialog.current) onClose(); }} aria-label={label} className={cn('m-auto rounded-2xl border', wide ? 'w-[min(92vw,520px)]' : 'w-[min(92vw,440px)]', ' border-line bg-panel p-0 text-ink backdrop:bg-black/70')}>
       {open && <div className="p-6 sm:p-7">{children}</div>}
     </dialog>
+  );
+}
+// The menu of a button. It opens above everything else, so a table cannot cut it off.
+export function Menu({ at, onClose, wide, children }) {
+  const menu = useRef(null);
+  useEffect(() => {
+    const el = menu.current; if (!at) return;
+    // It stays next to its button, also while the page scrolls.
+    const put = () => { const r = at.getBoundingClientRect(), h = el.offsetHeight; el.style.left = `${Math.max(12, r.right - el.offsetWidth)}px`; el.style.top = `${r.bottom + 8 + h > innerHeight ? Math.max(12, r.top - h - 8) : r.bottom + 8}px`; };
+    el.showPopover(); put(); el.querySelector('a, button')?.focus({ preventScroll: true });
+    addEventListener('scroll', put, { passive: true }); addEventListener('resize', put);
+    return () => { removeEventListener('scroll', put); removeEventListener('resize', put); };
+  }, [at]);
+  const move = e => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!step) return; e.preventDefault();
+    const all = [...menu.current.querySelectorAll('a, button')]; all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+  };
+  return <div ref={menu} popover="auto" className={cn('menu', wide && 'wide')} onKeyDown={move} onToggle={e => { if (e.newState === 'closed') onClose(); }} onClick={() => menu.current.hidePopover()}>{at && children}</div>;
+}
+
+// What one design can be downloaded as
+const FORMATS = [['html', 'HTML and CSS', 'One HTML file and one CSS file', FileCode2], ['next', 'Next.js + Tailwind', 'React components styled with Tailwind', Atom]];
+export const zipUrl = (name, format) => `/api/zip/${name}${format === 'next' ? '?format=next' : ''}`;
+export function Formats({ at, onPick, onClose }) {
+  return (
+    <Menu at={at} onClose={onClose} wide>
+      <p className="px-3 pt-2 pb-1 text-xs text-muted">Download as</p>
+      {FORMATS.map(([id, name, hint, Icon]) => <button key={id} onClick={() => onPick(id)}><Icon aria-hidden="true" /><span className="min-w-0"><span className="block font-medium">{name}</span><span className="mt-0.5 block text-xs text-muted">{hint}</span></span></button>)}
+    </Menu>
   );
 }
 export const danger = 'inline-flex h-10 items-center gap-2 rounded-xl bg-destructive px-4 text-sm font-medium text-night hover:brightness-110 disabled:opacity-50';

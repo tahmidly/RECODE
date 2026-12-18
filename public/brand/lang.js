@@ -6,7 +6,9 @@
   const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
   // Visitors from Bangladesh start in Bangla. A choice made with the switch is remembered.
   const guess = () => (/^bn/i.test(navigator.language) || /Dhaka/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'bn' : 'en');
-  let lang = ['bn', 'en'].includes(read()) ? read() : guess();
+  // Pages marked data-english (the dashboard and the editor) stay in English whatever was chosen elsewhere.
+  const english = 'english' in root.dataset;
+  let lang = english ? 'en' : ['bn', 'en'].includes(read()) ? read() : guess();
 
   const digits = s => String(s).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
   function bangla(text) {
@@ -62,7 +64,7 @@
     }
   }).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   // Another tab of RECODE switched the language
-  addEventListener('storage', e => { if (e.key === KEY && e.newValue && e.newValue !== lang) set(e.newValue, false); });
+  addEventListener('storage', e => { if (!english && e.key === KEY && e.newValue && e.newValue !== lang) set(e.newValue, false); });
 
   // source(): the English text of an element, whatever it shows right now
   const source = el => { const all = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let s = ''; while (all.nextNode()) s += texts.get(all.currentNode)?.en ?? all.currentNode.data; return s.trim().replace(/\s+/g, ' '); };

@@ -23,7 +23,7 @@ function Picture() {
       </div>
       <div className="relative mt-auto">
         <p className="max-w-[15ch] text-3xl leading-tight font-medium tracking-tight">Any website, as code you can read.</p>
-        <p className="mt-3 max-w-[34ch] text-ink/70">Paste a link. Get tidy HTML and CSS you can read and edit.</p>
+        <p className="mt-3 max-w-[34ch] text-ink/70">Paste a link. Get tidy HTML and CSS, or Next.js with Tailwind.</p>
       </div>
     </div>
   );

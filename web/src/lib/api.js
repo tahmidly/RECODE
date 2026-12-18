@@ -4,6 +4,13 @@ export async function api(path, options) {
   if (!res.ok) { const e = await res.json().catch(() => ({})); throw Object.assign(new Error(e.error || `Request failed (${res.status})`), { reason: e.reason }); }
   return res;
 }
+// Fetches a ZIP first and saves it, so a refused or failed download shows a message here
+// instead of replacing the page with an error.
+export async function saveZip(path) {
+  const res = await api(path), name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'recode.zip';
+  const url = URL.createObjectURL(await res.blob()), a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 export const getProjects = async () => (await api('/api/projects')).json();
 
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) }).then(r => r.json());

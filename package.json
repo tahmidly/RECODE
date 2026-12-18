@@ -12,10 +12,13 @@
     "test:accounts": "node test/accounts.mjs",
     "test:signin": "node test/signin.mjs",
     "lint": "node web/node_modules/oxlint/bin/oxlint",
-    "test:lang": "node test/lang.mjs"
+    "test:lang": "node test/lang.mjs",
+    "test:tailwind": "node test/tailwind.mjs",
+    "test:nextjs": "node test/nextjs.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.4",
+    "parse5": "^8.1.1",
     "pixelmatch": "^8.0.0",
     "playwright-core": "^1.66.0",
     "pngjs": "^7.0.0"

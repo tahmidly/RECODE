@@ -99,7 +99,7 @@ export default function NewBuild({ me, onSite, onPage, plans }) {
             <button type="button" onClick={() => setChoosing(true)} className={choice}><SlidersHorizontal aria-hidden="true" />Customize{off > 0 && !fast && <span className="text-green">{`${off} off`}</span>}</button>
             {/* Pointing at the switch, or reaching it with the keyboard, shows what fast mode leaves out. */}
             <div className="group relative">
-              <label className={cn(choice, 'has-focus-visible:outline-2 has-focus-visible:outline-green')}><Zap className={fast ? 'text-green' : undefined} aria-hidden="true" />Make it fast<input type="checkbox" role="switch" aria-describedby="fast-tip" checked={fast} onChange={() => choose(fill(fast))} className="sr-only" /><Switch on={fast} /></label>
+              <label className={cn(choice, 'has-focus-visible:outline-2 has-focus-visible:outline-green')}><Zap className={fast ? 'text-green' : undefined} aria-hidden="true" />Fast mode<input type="checkbox" role="switch" aria-describedby="fast-tip" checked={fast} onChange={() => choose(fill(fast))} className="sr-only" /><Switch on={fast} /></label>
               <div id="fast-tip" role="tooltip" className="pointer-events-none invisible absolute max-sm:hidden top-full left-0 z-30 mt-2 w-72 rounded-xl border border-line bg-panel p-4 text-sm opacity-0 shadow-[0_20px_50px_-20px_#000] transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
                 <p className="font-medium">Fast mode skips</p>
                 <ul className="mt-2.5 space-y-2">

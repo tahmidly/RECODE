@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ChevronDown, CircleAlert, Download, Ellipsis, ExternalLink, Globe, Pencil, RefreshCw, RotateCw, Search, TextCursorInput, Trash2, X } from 'lucide-react';
 import { api, cancelJob, host } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { box, button, Confirm, day, Dialog, Ring } from './ui.jsx';
+import { box, button, Confirm, day, Dialog, Formats, Menu, Ring } from './ui.jsx';
 import { PageList, progress, Scores, widthsOf } from './Building.jsx';
 import Compare from './Compare.jsx';
 import Trash from './Trash.jsx';
@@ -74,24 +74,6 @@ function Now({ me, sites, go, cancel }) {
   );
 }
 
-// The menu of one row. It opens above everything else, so the table cannot cut it off.
-function Menu({ at, onClose, children }) {
-  const menu = useRef(null);
-  useEffect(() => {
-    const el = menu.current; if (!at) return;
-    // It stays next to its button, also while the page scrolls.
-    const put = () => { const r = at.getBoundingClientRect(), h = el.offsetHeight; el.style.left = `${Math.max(12, r.right - el.offsetWidth)}px`; el.style.top = `${r.bottom + 8 + h > innerHeight ? Math.max(12, r.top - h - 8) : r.bottom + 8}px`; };
-    el.showPopover(); put(); el.querySelector('a, button')?.focus({ preventScroll: true });
-    addEventListener('scroll', put, { passive: true }); addEventListener('resize', put);
-    return () => { removeEventListener('scroll', put); removeEventListener('resize', put); };
-  }, [at]);
-  const move = e => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!step) return; e.preventDefault();
-    const all = [...menu.current.querySelectorAll('a, button')]; all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
-  };
-  return <div ref={menu} popover="auto" className="menu" onKeyDown={move} onToggle={e => { if (e.newState === 'closed') onClose(); }} onClick={() => menu.current.hidePopover()}>{at && children}</div>;
-}
-
 function Rename({ row, onSave, onClose }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   async function save(e) {
@@ -120,7 +102,7 @@ const PER_VIEW = 20;
 export default function Designs({ me, projects, sites, reload, setGate, download, downloadSite, go }) {
   const [find, setFind] = useState(''), [view, setView] = useState('all'), [order, setOrder] = useState('new'), [most, setMost] = useState(PER_VIEW);
   const [open, setOpen] = useState(() => new Set()), [picked, setPicked] = useState(() => new Set()), [error, setError] = useState(''), span = useColumns();
-  const [menu, setMenu] = useState(null), [naming, setNaming] = useState(null), [removing, setRemoving] = useState(null), [busy, setBusy] = useState(false), [undo, setUndo] = useState(null);
+  const [menu, setMenu] = useState(null), [naming, setNaming] = useState(null), [removing, setRemoving] = useState(null), [busy, setBusy] = useState(false), [undo, setUndo] = useState(null), [formats, setFormats] = useState(null);
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 9000); return () => clearTimeout(t); }, [undo]);
   const byName = new Map(projects.map(p => [p.name, p]));
   const rows = [
@@ -218,7 +200,7 @@ export default function Designs({ me, projects, sites, reload, setGate, download
         {m && <>
           {menu.first && <a href={`/studio#${menu.first.name}`}><Pencil aria-hidden="true" />Edit in studio</a>}
           <button onClick={() => setNaming(m)}><TextCursorInput aria-hidden="true" />Rename</button>
-          {menu.ready > 0 && <button onClick={() => (m.site ? downloadSite(m.site) : download(m.page))}><Download aria-hidden="true" />Download ZIP</button>}
+          {menu.ready > 0 && <button onClick={() => (m.site ? downloadSite(m.site) : download(m.page) && setFormats({ at: menu.at, page: m.page }))} aria-haspopup={m.site ? undefined : 'menu'}><Download aria-hidden="true" />Download ZIP</button>}
           {m.site && menu.ready < menu.total && me.sites && <button onClick={() => act(() => post(`${path(m)}/continue`))}><RotateCw aria-hidden="true" />Build the missing pages</button>}
           <button onClick={() => again(m)}><RefreshCw aria-hidden="true" />Build again</button>
           <a href={m.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Open the original</a>
@@ -226,6 +208,7 @@ export default function Designs({ me, projects, sites, reload, setGate, download
           <button onClick={() => setRemoving([m])} className="text-destructive"><Trash2 aria-hidden="true" />Delete</button>
         </>}
       </Menu>
+      <Formats at={formats?.at} onPick={format => download(formats.page, format)} onClose={() => setFormats(null)} />
       <Rename row={naming} onSave={rename} onClose={() => setNaming(null)} />
       <Confirm open={!!removing} title={removing?.length > 1 ? `Delete ${removing.length} designs?` : 'Delete this design?'} name={removing?.length === 1 ? removing[0].title : ''} text="It stays in the trash for 30 days. Deleting does not give back a used design." action="Delete" busy={busy} onYes={remove} onClose={() => setRemoving(null)} />
       {undo && <div role="status" className="fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-5 rounded-xl border border-line bg-[#141c18] py-2.5 pr-3 pl-5 text-sm whitespace-nowrap max-lg:bottom-22"><span>{undo.length > 1 ? `${undo.length} designs deleted` : 'Design deleted'}</span><button onClick={putBack} className="h-9 rounded-lg px-3 font-medium text-green hover:bg-white/5">Undo</button></div>}
