@@ -28,6 +28,6 @@ function badge(person) {
 const known = knownPerson();
 const fill = known ? badge(known) : (slot.hidden = false, null);
 getMe().then(me => {
-  if (!me.user) { if (known) { slot.replaceChildren(el('a', { className: 'account-sign-in', href: '/sign-in', textContent: 'Sign in' })); } return; }
+  if (!me.user) { if (known) { slot.replaceChildren(el('a', { className: 'account-sign-in', href: '/sign-in?mode=sign-in', textContent: 'Sign in' })); } return; }
   (fill || badge(me.user))(me);
 }).catch(() => {});

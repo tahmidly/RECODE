@@ -1,14 +1,14 @@
 // node test/google.mjs: Google sign-in from start to end, with Google played by this test.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { openStore } from '../src/store.js';
-import { googleAuth } from '../src/google.js';
+import { createSignIn } from '../src/signin.js';
 
 let failed = 0; const check = (name, ok) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (!ok) failed++; };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'recode-google-')), store = openStore(path.join(dir, 'recode.db'));
 const token = claims => `x.${Buffer.from(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'id-1', exp: Date.now() / 1000 + 600, email_verified: true, ...claims })).toString('base64url')}.y`;
 let next = {}, sent = null;
 const fetch = async (url, init) => { sent = { url, body: new URLSearchParams(init.body) }; return { json: async () => ({ id_token: token(next) }) }; };
-const auth = googleAuth({ clientId: 'id-1', clientSecret: 'secret-1', appUrl: 'https://recode.test', adminEmail: 'boss@example.com, other@example.com', store, fetch });
+const auth = createSignIn({ clientId: 'id-1', clientSecret: 'secret-1', appUrl: 'https://recode.test', adminEmail: 'boss@example.com, other@example.com', store, fetch });
 
 // A tiny request and answer, enough for the sign-in code
 function call(method, address, cookies = {}) {
@@ -57,6 +57,35 @@ async function signIn(claims, nextPath = '/account/designs') {
   const cancel = await call('GET', '/auth/google/callback?error=access_denied', {});
   check('cancelling at Google says so', cancel.headers.location === '/sign-in?error=cancelled');
   check('an unknown session is nobody', !await user({ recode_session: 'nothing' })); }
+
+// ---------- Email and password
+function post(address, body, cookies = {}, from = '1.1.1.1') {
+  const text = JSON.stringify(body), req = { method: 'POST', headers: { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; '), 'cf-connecting-ip': from }, async *[Symbol.asyncIterator]() { yield text; } };
+  let out = ''; const res = { status: 0, headers: {}, writeHead(s, h) { this.status = s; this.headers = h; }, end(b) { out = b; } };
+  return auth.handle(req, res, new URL(address, 'https://recode.test')).then(() => ({ ...res, body: JSON.parse(out || '{}'), cookies: Object.fromEntries([res.headers['set-cookie'] || []].flat().map(c => c.split(';')[0].split('='))) }));
+}
+{ const made = await post('/auth/sign-up', { name: 'Pat Word', email: 'pat@example.com', password: 'longenough1' });
+  const me = await user({ recode_session: made.cookies.recode_session });
+  check('an account can be made with an email and a password', made.status === 200 && me?.name === 'Pat Word' && me.hasPassword && !me.verified);
+  check('the password is not kept as it is', !fs.readFileSync(path.join(dir, 'recode.db')).includes('longenough1'));
+  check('the same email cannot get a second account', (await post('/auth/sign-up', { name: 'X', email: 'PAT@example.com', password: 'longenough2' })).status === 409);
+  check('a short password is refused', (await post('/auth/sign-up', { name: 'Y', email: 'y2@example.com', password: 'short' })).status === 400);
+  const back = await post('/auth/sign-in', { email: 'Pat@Example.com', password: 'longenough1' });
+  check('signing in with the password works', back.status === 200 && (await user({ recode_session: back.cookies.recode_session }))?.email === 'pat@example.com');
+  check('a wrong password is refused', (await post('/auth/sign-in', { email: 'pat@example.com', password: 'wrongwrong' })).status === 401);
+  check('an account made with Google says so', (await post('/auth/sign-in', { email: 'boss@example.com', password: 'whatever12' })).body.error.includes('Google'));
+  const own = await post('/auth/sign-up', { name: 'Fake Boss', email: 'other@example.com', password: 'longenough3' });
+  check('an owner email without Google is not an owner', (await user({ recode_session: own.cookies.recode_session }))?.admin === false);
+  // The real owner of the address signs in with Google: the account is theirs and the password stops working
+  const real = await signIn({ sub: 'g-own', email: 'other@example.com', name: 'Real' });
+  check('Google takes over an unconfirmed email and its password stops working', (await user({ recode_session: real.back.cookies.recode_session }))?.admin === true && (await post('/auth/sign-in', { email: 'other@example.com', password: 'longenough3' })).status === 401);
+  const set = await post('/auth/password', { password: 'brandnew99' }, { recode_session: real.back.cookies.recode_session });
+  check('a signed-in person can set a password', set.status === 200 && (await post('/auth/sign-in', { email: 'other@example.com', password: 'brandnew99' }, {}, '2.2.2.2')).status === 200);
+  check('setting a password needs a session', (await post('/auth/password', { password: 'brandnew99' })).status === 401);
+  let last; for (let i = 0; i < 9; i++) last = await post('/auth/sign-in', { email: 'pat@example.com', password: 'wrongwrong' }, {}, '3.3.3.3');
+  check('guessing stops after a few tries', last.status === 429);
+  let made2; for (let i = 0; i < 6; i++) made2 = await post('/auth/sign-up', { name: 'Z', email: `z${i}@example.com`, password: 'longenough1' }, {}, '4.4.4.4');
+  check('only a few new accounts per hour from one place', made2.status === 429); }
 
 store.close(); fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED'); process.exit(failed ? 1 : 0);

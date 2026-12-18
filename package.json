@@ -10,7 +10,7 @@
     "test": "node test/run.js",
     "start:local": "node --disable-warning=ExperimentalWarning server.js --local",
     "test:accounts": "node test/accounts.mjs",
-    "test:google": "node test/google.mjs",
+    "test:signin": "node test/signin.mjs",
     "lint": "node web/node_modules/oxlint/bin/oxlint",
     "test:lang": "node test/lang.mjs"
   },

@@ -27,7 +27,7 @@ export function openStore(file, now = Date.now) {
   // A deleted design keeps its row, because it still counts as used. options: what a website was built without.
   const add = (table, column, type) => { if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`); };
   add('designs', 'deleted', 'INTEGER'); add('sites', 'deleted', 'INTEGER'); add('sites', 'options', 'TEXT');
-  // People who signed in with Google. Accounts from the time of Clerk keep their id and have no google id until they sign in again.
+  // People who signed in with Google or with an email and a password. Accounts from the time of Clerk keep their id and have no google id until they sign in again.
   // A session is kept as a hash, so a copy of the database cannot be used to sign in.
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, google TEXT UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL, image TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL);
@@ -35,6 +35,8 @@ export function openStore(file, now = Date.now) {
     CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, ends INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user);
   `);
+  // verified: Google (or Clerk before it) confirmed the email. Only then can it be an owner's address.
+  add('users', 'password', 'TEXT'); add('users', 'verified', 'INTEGER NOT NULL DEFAULT 1');
   const one = (sql, ...a) => db.prepare(sql).get(...a), all = (sql, ...a) => db.prepare(sql).all(...a), run = (sql, ...a) => db.prepare(sql).run(...a);
   const together = work => { db.exec('BEGIN IMMEDIATE'); try { const r = work(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
@@ -57,18 +59,29 @@ export function openStore(file, now = Date.now) {
 
     // ---------- Sign-in ----------
     // The same Google account always gets the same id. The first sign-in of an older account finds it by its email.
+    // An account made with a password for this email was never confirmed. Google confirms it now, and its password stops working,
+    // so nobody can take an address that is not theirs and wait for its owner.
     signIn: ({ google, email, name, image }) => together(() => {
-      const found = one('SELECT id FROM users WHERE google = ?', google) || one('SELECT id FROM users WHERE google IS NULL AND email = ? COLLATE NOCASE ORDER BY created LIMIT 1', email);
-      if (found) { run('UPDATE users SET google = ?, email = ?, name = ?, image = ? WHERE id = ?', google, email, name, image, found.id); return found.id; }
+      const found = one('SELECT id, verified FROM users WHERE google = ?', google) || one('SELECT id, verified FROM users WHERE google IS NULL AND email = ? COLLATE NOCASE ORDER BY created LIMIT 1', email);
+      if (found) { run(`UPDATE users SET google = ?, email = ?, name = ?, image = ?, verified = 1${found.verified ? '' : ', password = NULL'} WHERE id = ?`, google, email, name, image, found.id); return found.id; }
       const id = `u_${randomUUID()}`;
       run('INSERT INTO users (id, google, email, name, image, created) VALUES (?, ?, ?, ?, ?, ?)', id, google, email, name, image, now());
       return id;
     }),
+    // With an email and a password. Answers null when the email already has an account.
+    addPasswordUser: ({ email, name, password }) => together(() => {
+      if (one('SELECT 1 x FROM users WHERE email = ? COLLATE NOCASE', email)) return null;
+      const id = `u_${randomUUID()}`;
+      run('INSERT INTO users (id, email, name, image, created, password, verified) VALUES (?, ?, ?, ?, ?, ?, 0)', id, email, name, '', now(), password);
+      return id;
+    }),
+    passwordOf: email => one('SELECT id, password, name, image FROM users WHERE email = ? COLLATE NOCASE ORDER BY verified DESC, created LIMIT 1', email) || null,
+    setPassword: (id, password) => run('UPDATE users SET password = ? WHERE id = ?', password, id),
     newSession: user => { const token = randomBytes(32).toString('base64url'); run('INSERT INTO sessions (hash, user, ends) VALUES (?, ?, ?)', hash(token), user, now() + SESSION); return token; },
     sessionUser: token => {
-      const s = one('SELECT s.hash, s.ends, u.id, u.email, u.name, u.image FROM sessions s JOIN users u ON u.id = s.user WHERE s.hash = ? AND s.ends > ?', hash(token), now());
+      const s = one('SELECT s.hash, s.ends, u.id, u.email, u.name, u.image, u.verified, u.password IS NOT NULL AS hasPassword FROM sessions s JOIN users u ON u.id = s.user WHERE s.hash = ? AND s.ends > ?', hash(token), now());
       if (s && s.ends - now() < SESSION / 2) run('UPDATE sessions SET ends = ? WHERE hash = ?', now() + SESSION, s.hash);
-      return s ? { id: s.id, email: s.email, name: s.name, image: s.image } : null;
+      return s ? { id: s.id, email: s.email, name: s.name, image: s.image, verified: !!s.verified, hasPassword: !!s.hasPassword } : null;
     },
     endSession: token => { run('DELETE FROM sessions WHERE hash = ?', hash(token)); run('DELETE FROM sessions WHERE ends < ?', now()); },
     // Accounts that were made with Clerk, so they keep their designs and payments

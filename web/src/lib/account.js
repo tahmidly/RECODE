@@ -28,6 +28,12 @@ export async function signInWithGoogle(next) {
   if (!google) throw new Error('Google sign-in is not connected yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the .env file.');
   location.href = `/auth/google?next=${encodeURIComponent(safeNext(next))}`;
 }
+// With an email and a password. kind: 'sign-in' or 'sign-up'. Throws the server's message when it does not work.
+export async function withPassword(kind, fields) {
+  const res = await fetch(`/auth/${kind}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || 'That did not work. Try again.');
+}
 export async function signOut() {
   await fetch('/auth/sign-out', { method: 'POST' }).catch(() => {});
   location.href = '/';

@@ -108,6 +108,31 @@ function Plans({ me, chosen, payments, reload }) {
   );
 }
 
+// A new password, also for people who signed in with Google
+function PasswordRow({ has, row }) {
+  const [open, setOpen] = useState(false), [value, setValue] = useState(''), [state, setState] = useState(''), [error, setError] = useState('');
+  async function save(e) {
+    e.preventDefault(); setState('saving'); setError('');
+    const res = await fetch('/auth/password', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: value }) }).catch(() => null);
+    if (res?.ok) { setState('saved'); setOpen(false); setValue(''); return; }
+    setError((await res?.json().catch(() => null))?.error || 'That did not work. Try again.'); setState('');
+  }
+  return (
+    <div className={row}>
+      <div><p className="font-medium">Password</p><p className="mt-0.5 text-sm text-muted">{state === 'saved' ? 'Your new password is saved.' : has ? 'You can sign in with your email and password.' : 'Set one to sign in with your email too.'}</p></div>
+      {!open && <button onClick={() => { setOpen(true); setState(''); }} className={button}>{has || state === 'saved' ? 'Change password' : 'Set a password'}</button>}
+      {open && (
+        <form onSubmit={save} className="flex w-full flex-wrap gap-2">
+          <label className="min-w-0 flex-1"><span className="sr-only">New password</span><input type="password" autoComplete="new-password" autoFocus minLength={8} value={value} onChange={e => setValue(e.target.value)} placeholder="New password, at least 8 characters" className="h-10 w-full rounded-xl border border-line bg-white/[0.03] px-3.5 text-sm focus:border-green/70 focus:outline-none" /></label>
+          <button disabled={state === 'saving'} className={button}>{state === 'saving' && <LoaderCircle className="animate-spin" aria-hidden="true" />}Save</button>
+          <button type="button" onClick={() => { setOpen(false); setError(''); }} className={button}>Cancel</button>
+          {error && <p role="alert" className="w-full text-sm text-destructive">{error}</p>}
+        </form>
+      )}
+    </div>
+  );
+}
+
 function Profile({ me, local, go }) {
   const row = 'flex flex-wrap items-center justify-between gap-4 py-5';
   return (
@@ -115,7 +140,8 @@ function Profile({ me, local, go }) {
       <div className="flex items-center gap-5 pb-7"><Avatar user={me.user} className="size-20 text-xl" /><div className="min-w-0"><p translate="no" className="truncate text-xl font-medium tracking-tight">{me.user.name}</p><p translate="no" className="truncate text-muted">{me.user.email}</p></div></div>
       <div className="divide-y divide-line border-y border-line">
         <div className={row}><div><p className="font-medium">{`${me.planName} plan`}</p><p className="mt-0.5 text-sm text-muted">{me.ends ? `Until ${day(me.ends)}` : leftText(me)}</p></div><button onClick={() => go('plans')} className={button}>See plans</button></div>
-        {!local && <div className={row}><div><p className="font-medium">Google sign-in</p><p className="mt-0.5 text-sm text-muted">Your name and picture come from Google.</p></div><button onClick={() => signOut()} className={button}><LogOut aria-hidden="true" />Sign out</button></div>}
+        {!local && <PasswordRow has={me.user.password} row={row} />}
+        {!local && <div className={row}><div><p className="font-medium">Sign out</p><p className="mt-0.5 text-sm text-muted">{me.user.google ? 'Your name and picture come from Google.' : 'You signed in with your email.'}</p></div><button onClick={() => signOut()} className={button}><LogOut aria-hidden="true" />Sign out</button></div>}
       </div>
     </div>
   );

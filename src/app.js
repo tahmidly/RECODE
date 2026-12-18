@@ -252,13 +252,13 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
 
   const sitesOf = who => store.sites(who.id).map(s => { const n = live.get(s.id); if (!n && turns.has(s.id)) return { ...s, queue: lines.convert.place(turns.get(s.id)) }; return n ? { ...s, live: { url: n.url, off: n.off, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; });
-  const config = () => ({ google: !!auth.on, payments: !!(pay || number), local });
+  const config = () => ({ google: !!auth.google, passwords: !!auth.on, payments: !!(pay || number), local });
   async function meOf(who, full) {
     if (full) await retryUnclear(who);
     const a = store.allowance(who), job = running(who);
     return {
       job: job && { id: job.id, url: job.url, seconds: job.since ? Math.round((Date.now() - job.since) / 1000) : 0, log: job.log.filter(e => e.type === 'log').map(e => e.text), off: job.off, queue: job.queue, picture: job.picture },
-      user: who.user && { name: who.user.name, email: who.user.email, image: who.user.image },
+      user: who.user && { name: who.user.name, email: who.user.email, image: who.user.image, password: !!who.user.hasPassword, google: !!who.user.verified },
       plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left),
       downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, sites: !!a.plan.sites,
       ...(full && who.user ? { payments: store.payments(who.id), payTo: pay ? null : number } : {}),
