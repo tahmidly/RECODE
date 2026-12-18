@@ -29,7 +29,7 @@ Limits and prices are in `src/plans.js`. The prices shown on the pages are in `w
 
 1. Copy `.env.example` to `.env`.
 2. Clerk: make an app at https://dashboard.clerk.com, switch on Google, copy both API keys into `.env`.
-3. Put your own Google address in `ADMIN_EMAIL`. That account has no limits. Folders made with `cli.js` or in local mode belong to no account and only show with `npm run start:local`.
+3. Put your own Google address in `ADMIN_EMAIL`, or several separated by commas. Those accounts get the Owner plan, with no limits. Folders made with `cli.js` or in local mode belong to no account and only show with `npm run start:local`.
 4. bKash: put your number in `BKASH_NUMBER`. Customers use Send Money and enter the transaction ID, and you approve it under **Payments** (only the owner sees that page). With merchant keys in `.env` payments become automatic. Keep `BKASH_MODE=sandbox` until a test payment works, then change it to `live`.
 5. Restart with `npm start`. The first lines say what is switched on.
 

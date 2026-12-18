@@ -4,6 +4,8 @@ import { createClerkClient } from '@clerk/backend';
 export function clerkAuth({ secretKey, publishableKey, appUrl, parties, adminEmail }) {
   if (!secretKey || !publishableKey) return { key: null, user: async () => null };
   const clerk = createClerkClient({ secretKey, publishableKey }), people = new Map();
+  // ADMIN_EMAIL can hold several addresses, separated by commas. Each of them gets the Owner plan.
+  const owners = new Set((adminEmail || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean));
 
   async function profile(id) {
     const known = people.get(id);
@@ -13,7 +15,7 @@ export function clerkAuth({ secretKey, publishableKey, appUrl, parties, adminEma
     const user = {
       id: u.id, email, image: u.imageUrl,
       name: [u.firstName, u.lastName].filter(Boolean).join(' ') || email.split('@')[0],
-      admin: !!adminEmail && verified && email.toLowerCase() === adminEmail.toLowerCase(),
+      admin: verified && owners.has(email.toLowerCase()),
     };
     people.set(id, { user, until: Date.now() + 300000 });
     if (people.size > 5000) people.delete(people.keys().next().value);
