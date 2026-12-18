@@ -1,0 +1,263 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Source of the Facebook profile picture and cover. Render with web/art/facebook/render.mjs. -->
+<style>
+@font-face { font-family: Geist; font-weight: 400; src: url("../../public/landing/assets/fonts/gy-bhhw-ux-id8g-mgyqmkr3pzfa-wi-rn-om4m.woff2"); }
+@font-face { font-family: Geist; font-weight: 500; src: url("../../public/landing/assets/fonts/gy-bhhw-ux-id8g-mgyqmkr3pzfa-wi-rru-m4m.woff2"); }
+@font-face { font-family: Geist; font-weight: 600; src: url("../../public/landing/assets/fonts/gy-bhhw-ux-id8g-mgyqmkr3pzfa-wi-rqu-q4m.woff2"); }
+@font-face { font-family: Geist; font-weight: 700; src: url("../../public/landing/assets/fonts/gy-bhhw-ux-id8g-mgyqmkr3pzfa-wi-re-q4m-j.woff2"); }
+@font-face { font-family: Taka; src: url("../../public/brand/fonts/noto-serif-bengali.woff2"); unicode-range: U+09F3; }
+* { box-sizing: border-box; margin: 0; }
+body { background: #222; font-family: Taka, Geist, sans-serif; color: #fff; }
+.art { position: relative; overflow: hidden; background: #040b08; }
+
+/* Profile picture: Facebook shows it as a circle, so the mark keeps wide padding. */
+#profile { width: 2048px; height: 2048px; display: grid; place-items: center;
+  background: radial-gradient(closest-side, rgb(46 245 142 / .16), transparent 75%), #040b08; }
+#profile svg { width: 940px; height: 940px; filter: drop-shadow(0 0 90px rgb(46 245 142 / .25)); }
+
+/* Cover: 1640x624. Facebook puts the profile picture below it, so everything sits in the
+   middle. Phones cut the sides, and only the two code panels sit there. */
+#cover { width: 1640px; height: 624px; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(50% 80% at 50% 45%, rgb(46 245 142 / .16), transparent 70%), linear-gradient(#06130c, #040b08); }
+.grid { position: absolute; inset: 0; background-image: linear-gradient(rgb(255 255 255 / .04) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .04) 1px, transparent 1px);
+  background-size: 52px 52px; mask-image: radial-gradient(60% 90% at 50% 50%, #000, transparent 85%); }
+.panel { position: absolute; top: 50%; translate: 0 -50%; width: 372px; border: 1px solid rgb(255 255 255 / .09); border-radius: 18px;
+  background: rgb(8 16 12 / .7); overflow: hidden; }
+.panel.left { left: 56px; } .panel.right { right: 56px; width: 404px; }
+.panel .name { padding: 14px 20px; border-bottom: 1px solid rgb(255 255 255 / .07); font-size: 17px; color: rgb(255 255 255 / .55); }
+.panel .name span { color: #2ef58e; }
+.code { padding: 18px 20px 22px; font: 500 16.5px/1.85 ui-monospace, Consolas, monospace; color: rgb(255 255 255 / .55); white-space: pre; }
+.code b { color: rgb(46 245 142 / .8); font-weight: 500; } .code i { color: rgb(141 255 198 / .55); font-style: normal; }
+.middle { position: relative; display: grid; justify-items: center; text-align: center; }
+.brand { display: flex; align-items: center; gap: 22px; }
+.brand svg { width: 84px; height: 84px; }
+.brand span { font-size: 92px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+.line { margin-top: 24px; font-size: 34px; font-weight: 500; color: #e7f3ec; letter-spacing: -.01em; }
+.flow { margin-top: 26px; display: flex; align-items: center; gap: 12px; padding: 11px 22px; border: 1px solid rgb(255 255 255 / .12); border-radius: 999px; background: rgb(255 255 255 / .04);
+  font-size: 21px; color: #a9bdb2; }
+.flow strong { color: #2ef58e; font-weight: 600; }
+.flow .arrow { color: rgb(255 255 255 / .35); }
+
+/* Post: 1080x1350, the tallest picture the feed shows whole. */
+#post { width: 1080px; height: 1350px; padding: 76px 80px 72px; display: flex; flex-direction: column;
+  background: radial-gradient(70% 45% at 50% 58%, rgb(46 245 142 / .14), transparent 70%), linear-gradient(#07150d, #040b08 60%); }
+#post .grid { mask-image: radial-gradient(80% 60% at 50% 58%, #000, transparent 80%); }
+#post .top { position: relative; display: flex; align-items: center; gap: 14px; font-size: 32px; font-weight: 700; letter-spacing: -.02em; }
+#post .top svg { width: 46px; height: 46px; }
+#post h1 { position: relative; margin-top: 84px; font-size: 92px; line-height: 1.02; font-weight: 700; letter-spacing: -.045em; }
+#post h1 span { display: block; color: #2ef58e; }
+#post .sub { position: relative; margin-top: 26px; max-width: 820px; font-size: 31px; line-height: 1.4; color: #b4c7bd; }
+.stage { position: relative; margin-top: 72px; display: grid; grid-template-columns: 404px 64px 1fr; align-items: center; }
+.url { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; margin-bottom: 26px; padding: 10px 10px 10px 26px; border: 1px solid rgb(255 255 255 / .14); border-radius: 18px; background: rgb(255 255 255 / .04); font-size: 25px; color: #e7f3ec; }
+.url .dim { color: rgb(255 255 255 / .45); }
+.url b { margin-left: auto; padding: 14px 24px; border-radius: 12px; background: linear-gradient(#4dffa6, #2ef58e); color: #03140a; font-weight: 600; font-size: 22px; }
+.site { height: 430px; border-radius: 20px; background: #f4f6f2; padding: 22px; display: grid; grid-template-rows: auto 1fr; gap: 20px; }
+.site .bar { display: flex; align-items: center; gap: 12px; } .site .bar i { width: 26px; height: 26px; border-radius: 8px; background: #1f7a45; }
+.site .bar em { width: 80px; height: 10px; border-radius: 5px; background: #c9d1cb; } .site .bar u { margin-left: auto; width: 64px; height: 26px; border-radius: 8px; background: #1f2a24; }
+.site .hero { display: grid; grid-template-columns: 1fr 140px; grid-template-rows: 1fr 118px; gap: 18px; }
+.site .lines { display: grid; align-content: center; gap: 12px; } .site .lines i { height: 20px; border-radius: 6px; background: #1c2520; } .site .lines i:nth-child(2) { width: 80%; }
+.site .lines em { margin-top: 6px; height: 10px; border-radius: 5px; background: #b8c2bb; } .site .lines u { width: 110px; height: 34px; margin-top: 10px; border-radius: 10px; background: #1f7a45; }
+.site .pic { border-radius: 14px; background: linear-gradient(160deg, #9fd8a8, #3c8f57); }
+.site .row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .site .row i { height: 100%; border-radius: 12px; background: #dfe5e0; }
+.arrow { display: grid; place-items: center; } .arrow svg { width: 40px; height: 40px; color: #2ef58e; }
+.codes { display: grid; gap: 14px; }
+#post .panel { position: static; translate: none; width: auto; }
+#post .panel .name { padding: 11px 18px; font-size: 18px; }
+#post .code { padding: 16px 18px 20px; font-size: 18px; line-height: 1.85; }
+.foot { position: relative; margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; }
+.foot p { font-size: 30px; font-weight: 600; letter-spacing: -.01em; } .foot p span { display: block; margin-top: 6px; font-size: 24px; font-weight: 400; color: #a9bdb2; }
+.foot .link { padding: 18px 28px; border: 1px solid #2ef58e; border-radius: 16px; font-size: 30px; font-weight: 600; color: #2ef58e; white-space: nowrap; }
+
+/* Square post: only the brand. One glowing mark, the name, the slogan, one line. */
+#square { width: 1080px; height: 1080px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background: radial-gradient(40% 36% at 50% 34%, rgb(46 245 142 / .18), transparent 72%), radial-gradient(90% 60% at 50% 100%, rgb(20 192 108 / .07), transparent 70%), #030a06; }
+#square .grid { mask-image: radial-gradient(48% 42% at 50% 36%, #000, transparent 90%); }
+#square .emblem { position: relative; display: grid; place-items: center; width: 230px; height: 230px; }
+#square .emblem::before, #square .emblem::after { content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; }
+#square .emblem::before { width: 440px; height: 440px; border: 1px solid rgb(46 245 142 / .16); }
+#square .emblem::after { width: 660px; height: 660px; border: 1px solid rgb(255 255 255 / .05); }
+#square .emblem svg { position: relative; width: 210px; height: 210px; filter: drop-shadow(0 0 60px rgb(46 245 142 / .35)); }
+#square .word { position: relative; margin-top: 104px; font-size: 112px; font-weight: 700; letter-spacing: -.035em; line-height: 1; }
+#square .slogan { position: relative; margin-top: 28px; font-size: 42px; font-weight: 500; letter-spacing: -.02em; color: #e9f5ee; }
+#square .desc { position: relative; margin-top: 16px; font-size: 26px; color: #8fa89b; }
+#square .web { position: absolute; bottom: 58px; font-size: 24px; font-weight: 500; color: #2ef58e; }
+
+/* Ad: 1080x1350. Black at the top, a green glow at the bottom right, one glowing line:
+   any website on the left, RECODE in the middle, the two kinds of code on the right. */
+#ad { width: 1080px; height: 1350px; padding: 88px 88px 76px; display: flex; flex-direction: column;
+  background: radial-gradient(75% 55% at 92% 88%, rgb(37 190 110 / .75), transparent 70%), radial-gradient(60% 40% at 20% 80%, rgb(20 120 70 / .35), transparent 70%), linear-gradient(#020403 30%, #06160d); }
+#ad .top { display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
+#ad .top svg { width: 48px; height: 48px; }
+#ad h1 { margin-top: 112px; font-size: 124px; line-height: .98; font-weight: 500; letter-spacing: -.055em; }
+#ad .sub { margin-top: 44px; max-width: 840px; font-size: 33px; line-height: 1.38; letter-spacing: -.01em; color: rgb(255 255 255 / .72); }
+#ad .free { margin-top: 30px; font-size: 31px; letter-spacing: -.01em; color: #2ef58e; }
+#ad .dots { position: absolute; left: 0; right: 0; bottom: 0; height: 560px;
+  background-image: radial-gradient(circle, rgb(46 245 142 / .45) 1.6px, transparent 2px); background-size: 20px 20px;
+  mask-image: radial-gradient(70% 60% at 55% 62%, #000 10%, transparent 75%); opacity: .5; }
+#ad .route { position: absolute; left: 0; top: 770px; width: 1080px; height: 430px; }
+#ad .route svg.lines { position: absolute; inset: 0; overflow: visible; }
+#ad .badge { position: absolute; display: grid; place-items: center; width: 68px; height: 68px; translate: -50% -50%; border-radius: 50%; background: #fff;
+  box-shadow: 0 10px 30px rgb(0 0 0 / .35); font: 700 17px/1 Geist, sans-serif; color: #10231a; letter-spacing: -.01em; }
+#ad .badge img { width: 38px; height: 38px; object-fit: contain; }
+#ad .badge.small { width: 58px; height: 58px; } #ad .badge.small img { width: 32px; height: 32px; }
+#ad .core { position: absolute; left: 540px; top: 235px; width: 132px; height: 132px; translate: -50% -50%; display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #12301f, #040b08 70%); border: 1.5px solid rgb(46 245 142 / .6);
+  box-shadow: 0 0 0 14px rgb(46 245 142 / .07), 0 0 80px rgb(46 245 142 / .45); }
+#ad .core svg { width: 70px; height: 70px; }
+#ad .label { position: absolute; translate: -50% 0; white-space: nowrap; font-size: 30px; font-weight: 500; letter-spacing: -.02em; }
+#ad .label.dim { color: rgb(255 255 255 / .85); }
+#ad .end { position: absolute; width: 22px; height: 22px; translate: -50% -50%; border-radius: 50%; background: #8dffc6; box-shadow: 0 0 0 10px rgb(46 245 142 / .14), 0 0 26px #2ef58e; }
+#ad .foot { position: relative; margin-top: auto; display: flex; align-items: center; justify-content: space-between; font-size: 24px; color: rgb(255 255 255 / .6); }
+#ad .foot svg { width: 64px; height: 64px; color: rgb(141 255 198 / .7); }
+
+/* Square ad: 1080x1080 in RECODE's own colours. Website logos flow into the RECODE tile,
+   which hands out the two kinds of code. */
+#sq { width: 1080px; height: 1080px; padding: 76px 80px 70px; display: flex; flex-direction: column;
+  background: radial-gradient(55% 40% at 18% 0%, rgb(46 245 142 / .16), transparent 70%), radial-gradient(40% 30% at 50% 78%, rgb(46 245 142 / .09), transparent 75%), #040b08; }
+#sq .top { display: flex; align-items: center; gap: 14px; font-size: 31px; font-weight: 700; letter-spacing: -.02em; }
+#sq .top svg { width: 44px; height: 44px; }
+#sq h1 { margin-top: 72px; font-size: 104px; line-height: .98; font-weight: 500; letter-spacing: -.055em; }
+#sq .sub { margin-top: 30px; max-width: 800px; font-size: 29px; line-height: 1.4; color: rgb(255 255 255 / .68); }
+#sq .map { position: absolute; left: 0; top: 590px; width: 1080px; height: 380px; }
+#sq .map svg.wires { position: absolute; inset: 0; overflow: visible; }
+#sq .logo { position: absolute; display: grid; place-items: center; width: 60px; height: 60px; translate: -50% -50%; border-radius: 50%; background: #fff; }
+#sq .logo img { width: 34px; height: 34px; object-fit: contain; }
+#sq .tile { position: absolute; left: 500px; top: 190px; width: 148px; height: 148px; translate: -50% -50%; display: grid; place-items: center; border-radius: 36px;
+  background: linear-gradient(160deg, #0f2a1b, #061109); border: 1.5px solid rgb(46 245 142 / .55); box-shadow: 0 0 60px rgb(46 245 142 / .22); }
+#sq .tile svg { width: 78px; height: 78px; }
+#sq .out { position: absolute; left: 640px; width: 360px; height: 104px; translate: 0 -50%; display: flex; align-items: center; gap: 16px; padding: 0 22px;
+  border: 1px solid rgb(255 255 255 / .12); border-radius: 22px; background: rgb(255 255 255 / .035); }
+#sq .chips { display: flex; } #sq .chips > * + * { margin-left: -10px; }
+#sq .chip { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: #fff; border: 3px solid #08130d; font: 700 12px/1 Geist, sans-serif; letter-spacing: -.02em; color: #10231a; }
+#sq .chip img { width: 28px; height: 28px; }
+#sq .out p { white-space: nowrap; font-size: 25px; font-weight: 500; letter-spacing: -.015em; line-height: 1.15; }
+#sq .stack { position: absolute; left: 604px; top: 190px; width: 396px; box-sizing: border-box; translate: 0 -50%; display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+  padding: 18px; border: 1px solid rgb(255 255 255 / .12); border-radius: 26px; background: rgb(255 255 255 / .035); }
+#sq .tech { min-width: 0; display: flex; align-items: center; gap: 12px; height: 76px; padding: 0 12px; border-radius: 16px; background: rgb(255 255 255 / .045); font-size: 23px; font-weight: 500; letter-spacing: -.01em; }
+#sq .tech > svg, #sq .tech > img { flex-shrink: 0; width: 46px; height: 46px; padding: 6px; border-radius: 12px; background: #fff; object-fit: contain; }
+#sq .foot { position: relative; margin-top: auto; display: flex; align-items: center; justify-content: space-between; font-size: 26px; }
+#sq .foot .free { color: #2ef58e; font-weight: 500; } #sq .foot .web { color: rgb(255 255 255 / .55); }
+</style></head>
+<body>
+<div id="profile" class="art"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg></div>
+<div id="cover" class="art">
+  <div class="grid"></div>
+  <div class="panel left"><p class="name"><span>&lt;/&gt;</span> index.html</p><div class="code"><b>&lt;header</b> <i>class</i>="hero"<b>&gt;</b>
+  <b>&lt;h1&gt;</b>Fresh from the farm<b>&lt;/h1&gt;</b>
+  <b>&lt;a</b> <i>class</i>="button"<b>&gt;</b>Shop now<b>&lt;/a&gt;</b>
+<b>&lt;/header&gt;</b></div></div>
+  <div class="panel right"><p class="name"><span>&lt;/&gt;</span> components/Hero.jsx</p><div class="code"><b>export default function</b> Hero() {
+  <b>return</b> (
+    <b>&lt;header</b> <i>className</i>="grid gap-6"<b>&gt;</b>
+      <b>&lt;h1&gt;</b>Fresh from the farm<b>&lt;/h1&gt;</b>
+    <b>&lt;/header&gt;</b>
+  );
+}</div></div>
+  <div class="middle">
+    <div class="brand"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+    <p class="line">Any website, as code you can read.</p>
+    <p class="flow">Paste a link <span class="arrow">→</span> <strong>HTML and CSS</strong> or <strong>Next.js + Tailwind</strong></p>
+  </div>
+</div>
+<div id="post" class="art">
+  <div class="grid"></div>
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg>RECODE</div>
+  <h1>Paste a link.<span>Get the code.</span></h1>
+  <p class="sub">RECODE turns any website into clean HTML and CSS, or a Next.js project with Tailwind. Code you can read and edit.</p>
+  <div class="stage">
+    <div class="url"><span class="dim">https://</span>any-website-you-like.com<b>Build page</b></div>
+    <div class="site" aria-hidden="true">
+      <div class="bar"><i></i><em></em><em></em><u></u></div>
+      <div class="hero"><div class="lines"><i></i><i></i><em></em><u></u></div><div class="pic"></div>
+        <div class="row"><i></i><i></i><i></i></div></div>
+    </div>
+    <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></div>
+    <div class="codes">
+      <div class="panel"><p class="name"><span>&lt;/&gt;</span> index.html</p><div class="code"><b>&lt;header</b> <i>class</i>="hero"<b>&gt;</b>
+  <b>&lt;h1&gt;</b>Fresh from the farm<b>&lt;/h1&gt;</b>
+<b>&lt;/header&gt;</b></div></div>
+      <div class="panel"><p class="name"><span>&lt;/&gt;</span> components/Hero.jsx</p><div class="code"><b>&lt;header</b> <i>className</i>="grid gap-6"<b>&gt;</b>
+  <b>&lt;h1&gt;</b>Fresh from the farm<b>&lt;/h1&gt;</b>
+<b>&lt;/header&gt;</b></div></div>
+    </div>
+  </div>
+  <div class="foot">
+    <p>Your first design is free.<span>No card needed. Plans from ৳99, paid with bKash.</span></p>
+    <span class="link">recode.meer.men</span>
+  </div>
+</div>
+<div id="square" class="art">
+  <div class="grid"></div>
+  <div class="emblem"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg></div>
+  <p class="word">RECODE</p>
+  <p class="slogan">Any website, as code you can read.</p>
+  <p class="desc">Clean HTML and CSS, or Next.js with Tailwind.</p>
+  <p class="web">recode.meer.men</p>
+</div>
+<div id="ad" class="art">
+  <div class="dots"></div>
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg>RECODE</div>
+  <h1>Any website,<br>as clean code</h1>
+  <p class="sub">Paste a link. RECODE gives you the page back as HTML and CSS, or as a Next.js project with Tailwind.</p>
+  <p class="free">Your first design is free.</p>
+  <div class="route">
+    <svg class="lines" viewBox="0 0 1080 430" aria-hidden="true">
+      <defs>
+        <linearGradient id="adline" x1="0" x2="1"><stop stop-color="#2ef58e" stop-opacity=".25"/><stop offset=".45" stop-color="#8dffc6"/><stop offset="1" stop-color="#2ef58e"/></linearGradient>
+        <filter id="adglow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      </defs>
+      <g fill="none" stroke="url(#adline)" stroke-width="4" stroke-linecap="round" filter="url(#adglow)">
+        <path d="M0 300 C 120 300, 190 292, 250 288 S 420 240, 540 235"/>
+        <path d="M540 235 C 650 228, 700 130, 860 128"/>
+        <path d="M540 235 C 650 242, 700 330, 860 332"/>
+      </g>
+    </svg>
+    <span class="end" style="left:250px;top:288px"></span>
+    <span class="badge" style="left:96px;top:150px"><img src="../../public/landing/assets/logos/wordpress.svg" alt=""></span>
+    <span class="badge small" style="left:200px;top:92px"><img src="../../public/landing/assets/logos/shopify.svg" alt=""></span>
+    <span class="badge" style="left:318px;top:150px"><img src="../../public/landing/assets/logos/webflow.svg" alt=""></span>
+    <span class="badge small" style="left:150px;top:222px"><img src="../../public/landing/assets/logos/wix.svg" alt=""></span>
+    <span class="badge small" style="left:392px;top:70px"><img src="../../public/landing/assets/logos/framer.svg" alt=""></span>
+    <span class="label dim" style="left:250px;top:322px">Any website</span>
+    <span class="core"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg></span>
+    <span class="end" style="left:860px;top:128px"></span>
+    <span class="badge small" style="left:812px;top:50px">HTML</span>
+    <span class="badge small" style="left:908px;top:50px">CSS</span>
+    <span class="label" style="left:860px;top:160px">HTML and CSS</span>
+    <span class="end" style="left:860px;top:332px"></span>
+    <span class="badge small" style="left:812px;top:256px"><img src="../../public/landing/assets/logos/next.svg" alt=""></span>
+    <span class="badge small" style="left:908px;top:256px"><img src="../../public/landing/assets/logos/tailwind.svg" alt=""></span>
+    <span class="label" style="left:860px;top:364px">Next.js + Tailwind</span>
+  </div>
+  <div class="foot"><span>recode.meer.men</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></div>
+</div>
+<div id="sq" class="art">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg>RECODE</div>
+  <h1>Any website,<br>as clean code</h1>
+  <p class="sub">Paste a link. Get the page back as HTML and CSS, or as a Next.js project with Tailwind.</p>
+  <div class="map">
+    <svg class="wires" viewBox="0 0 1080 380" aria-hidden="true">
+      <defs>
+        <linearGradient id="sqin" x1="140" x2="426" gradientUnits="userSpaceOnUse"><stop stop-color="#2ef58e" stop-opacity=".15"/><stop offset="1" stop-color="#2ef58e"/></linearGradient>
+        <linearGradient id="sqout" x1="574" x2="640" gradientUnits="userSpaceOnUse"><stop stop-color="#2ef58e"/><stop offset="1" stop-color="#8dffc6"/></linearGradient>
+      </defs>
+      <g fill="none" stroke="url(#sqin)" stroke-width="2.5" stroke-linecap="round"><path d="M140 50 C 290 50, 320 190, 426 190"/><path d="M140 120 C 290 120, 320 190, 426 190"/><path d="M140 190 C 290 190, 320 190, 426 190"/><path d="M140 260 C 290 260, 320 190, 426 190"/><path d="M140 330 C 290 330, 320 190, 426 190"/></g>
+      <g fill="none" stroke="url(#sqout)" stroke-width="2.5" stroke-linecap="round"><path d="M574 190 H 604"/></g>
+    </svg>
+    <span class="logo" style="left:110px;top:50px"><img src="../../public/landing/assets/logos/wordpress.svg" alt=""></span>
+    <span class="logo" style="left:110px;top:120px"><img src="../../public/landing/assets/logos/shopify.svg" alt=""></span>
+    <span class="logo" style="left:110px;top:190px"><img src="../../public/landing/assets/logos/webflow.svg" alt=""></span>
+    <span class="logo" style="left:110px;top:260px"><img src="../../public/landing/assets/logos/wix.svg" alt=""></span>
+    <span class="logo" style="left:110px;top:330px"><img src="../../public/landing/assets/logos/framer.svg" alt=""></span>
+    <span class="tile"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg></span>
+    <div class="stack">
+      <span class="tech"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M3 1.5h18l-1.65 18.6L12 22.5l-7.35-2.4z" fill="#e34f26"/><path d="M12 3.2h7.2l-1.4 15.6L12 20.6z" fill="#f06529"/><text x="12" y="16.2" text-anchor="middle" font-family="Geist, sans-serif" font-weight="700" font-size="11" fill="#fff">5</text></svg>HTML</span>
+      <span class="tech"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M3 1.5h18l-1.65 18.6L12 22.5l-7.35-2.4z" fill="#1572b6"/><path d="M12 3.2h7.2l-1.4 15.6L12 20.6z" fill="#33a9dc"/><text x="12" y="16.2" text-anchor="middle" font-family="Geist, sans-serif" font-weight="700" font-size="11" fill="#fff">3</text></svg>CSS</span>
+      <span class="tech"><img src="../../public/landing/assets/logos/next.svg" alt="">Next.js</span>
+      <span class="tech"><img src="../../public/landing/assets/logos/tailwind.svg" alt="">Tailwind</span>
+    </div>
+  </div>
+  <div class="foot"><span class="free">Your first design is free.</span><span class="web">recode.meer.men</span></div>
+</div>
+</body></html>

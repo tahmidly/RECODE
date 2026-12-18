@@ -1,0 +1,243 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- Square posts for the Recode Facebook page. Render with: node web/art/facebook/posts.mjs -->
+<style>
+@font-face { font-family: Geist; font-weight: 400; src: url("../../public/landing/assets/fonts/gy-bhhw-ux-id8g-mgyqmkr3pzfa-wi-rn-om4m.woff2"); }
+@font-face { font-family: Geist; font-weight: 500; src: url("../../public/landing/assets/fonts/gy-bhhw-ux-id8g-mgyqmkr3pzfa-wi-rru-m4m.woff2"); }
+@font-face { font-family: Geist; font-weight: 600; src: url("../../public/landing/assets/fonts/gy-bhhw-ux-id8g-mgyqmkr3pzfa-wi-rqu-q4m.woff2"); }
+@font-face { font-family: Geist; font-weight: 700; src: url("../../public/landing/assets/fonts/gy-bhhw-ux-id8g-mgyqmkr3pzfa-wi-re-q4m-j.woff2"); }
+@font-face { font-family: Taka; src: url("../../public/brand/fonts/noto-serif-bengali.woff2"); unicode-range: U+09F3; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #222; font-family: Taka, Geist, sans-serif; color: #fff; display: grid; gap: 40px; padding: 40px; }
+.post { position: relative; overflow: hidden; width: 1080px; height: 1080px; padding: 76px 80px 70px; display: flex; flex-direction: column;
+  background: radial-gradient(55% 40% at 18% 0%, rgb(46 245 142 / .16), transparent 70%), radial-gradient(45% 32% at 60% 80%, rgb(46 245 142 / .08), transparent 75%), #040b08; }
+.top { display: flex; align-items: center; gap: 14px; font-size: 31px; font-weight: 700; letter-spacing: -.02em; }
+.top svg { width: 44px; height: 44px; }
+h1 { margin-top: 64px; font-size: 96px; line-height: 1; font-weight: 500; letter-spacing: -.05em; }
+.sub { margin-top: 26px; max-width: 820px; font-size: 29px; line-height: 1.4; color: rgb(255 255 255 / .68); }
+.foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; font-size: 26px; }
+.foot .tag { color: #2ef58e; font-weight: 500; } .foot .web { color: rgb(255 255 255 / .55); }
+.box { border: 1px solid rgb(255 255 255 / .12); border-radius: 26px; background: rgb(255 255 255 / .035); }
+.tick { width: 26px; height: 26px; flex-shrink: 0; color: #2ef58e; }
+
+/* 1. Prices */
+.plans { margin-top: 64px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.plan { position: relative; display: flex; flex-direction: column; padding: 28px 22px 26px; height: 360px; }
+.plan.main { border-color: #2ef58e; background: linear-gradient(rgb(46 245 142 / .1), rgb(46 245 142 / .02)); }
+.plan h2 { font-size: 27px; font-weight: 500; letter-spacing: -.02em; }
+.plan .price { margin-top: 26px; font-size: 58px; font-weight: 500; letter-spacing: -.045em; line-height: 1; }
+.plan .per { margin-top: 8px; font-size: 19px; color: rgb(255 255 255 / .5); }
+.plan .what { margin-top: auto; font-size: 21px; line-height: 1.3; color: rgb(255 255 255 / .85); }
+.plan .pick { position: absolute; top: -15px; left: 22px; padding: 5px 12px; border-radius: 8px; background: #2ef58e; color: #03140a; font-size: 16px; font-weight: 600; }
+
+/* 2. First design free */
+.free-row { margin-top: 60px; display: grid; grid-template-columns: 1fr 330px; gap: 22px; align-items: stretch; }
+.list { display: grid; gap: 18px; padding: 34px 36px; align-content: center; }
+.list p { display: flex; align-items: center; gap: 16px; font-size: 30px; letter-spacing: -.01em; }
+.zero { display: grid; place-items: center; align-content: center; gap: 6px; text-align: center; border-color: rgb(46 245 142 / .5);
+  background: radial-gradient(circle at 50% 35%, rgb(46 245 142 / .2), transparent 70%), rgb(255 255 255 / .03); }
+.zero b { font-size: 150px; font-weight: 600; letter-spacing: -.06em; line-height: 1; background: linear-gradient(#bfffe0, #2ef58e); -webkit-background-clip: text; color: transparent; }
+.zero span { font-size: 23px; color: rgb(255 255 255 / .6); }
+
+/* 3. How it works */
+.steps { margin-top: 60px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; position: relative; }
+.step { padding: 30px 28px; height: 330px; display: flex; flex-direction: column; }
+.step .n { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 16px; background: rgb(46 245 142 / .14); color: #2ef58e; font-size: 26px; font-weight: 600; }
+.step h2 { margin-top: 84px; font-size: 32px; font-weight: 500; letter-spacing: -.025em; line-height: 1.1; }
+.step p { margin-top: 10px; font-size: 21px; line-height: 1.35; color: rgb(255 255 255 / .6); }
+.step.last { border-color: rgb(46 245 142 / .5); }
+
+/* 4. Whole website */
+.site { position: relative; margin-top: 60px; height: 330px; }
+.site svg.wires { position: absolute; inset: 0; overflow: visible; }
+.page { position: absolute; display: flex; align-items: center; gap: 12px; width: 180px; height: 68px; padding: 0 20px; translate: -50% -50%; font-size: 24px; font-weight: 500; white-space: nowrap; }
+.page i { width: 22px; height: 26px; border: 2px solid rgb(46 245 142 / .8); border-radius: 5px; }
+.page.root { width: 150px; border-color: rgb(46 245 142 / .55); }
+.zip { position: absolute; display: flex; align-items: center; justify-content: center; gap: 16px; width: 220px; height: 92px; translate: -50% -50%; border-radius: 24px;
+  background: linear-gradient(#4dffa6, #2ef58e); color: #03140a; font-size: 27px; font-weight: 600; white-space: nowrap; }
+.zip svg { width: 34px; height: 34px; }
+
+/* 5. Code you can read */
+.read { margin-top: 52px; display: grid; grid-template-columns: 1fr 330px; gap: 20px; }
+.editor { overflow: hidden; }
+.editor .name { padding: 16px 24px; border-bottom: 1px solid rgb(255 255 255 / .08); font-size: 20px; color: rgb(255 255 255 / .6); }
+.editor .name span { color: #2ef58e; }
+.editor pre { padding: 22px 24px; font: 500 19px/1.8 ui-monospace, Consolas, monospace; color: rgb(255 255 255 / .8); }
+.editor .c { color: rgb(255 255 255 / .38); } .editor b { color: #2ef58e; font-weight: 500; } .editor em { color: #8dffc6; font-style: normal; }
+.points { display: grid; gap: 14px; align-content: center; }
+.points p { display: flex; align-items: center; gap: 14px; padding: 22px; font-size: 23px; line-height: 1.25; }
+
+/* Bangla posts: Noto Serif Bengali for Bangla letters (as on the landing page), Geist for the rest, no letter spacing. */
+@font-face { font-family: BN; font-weight: 400 700; src: url("../../public/brand/fonts/noto-serif-bengali.woff2"); unicode-range: U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC; }
+.bn, .bn * { font-family: BN, Geist, sans-serif; letter-spacing: 0 !important; }
+.bn pre, .bn pre * { font-family: ui-monospace, Consolas, monospace; }
+.bn h1 { font-size: 84px; line-height: 1.2; font-weight: 600; margin-top: 52px; }
+.bn .sub { line-height: 1.55; }
+.page i, .step .n { flex-shrink: 0; } .bn .step { height: 350px; }
+.bn .plan .what { line-height: 1.45; } .bn .step p { line-height: 1.5; } .bn .points p { line-height: 1.4; }
+</style></head>
+<body>
+
+<section id="prices" class="post">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>Simple prices.<br>Pay as you go.</h1>
+  <p class="sub">Every paid plan lasts 30 days and never renews by itself. Pay with bKash.</p>
+  <div class="plans">
+    <div class="plan box"><h2>Free</h2><p class="price">৳0</p><p class="per">no end date</p><p class="what">1 design,<br>free to keep</p></div>
+    <div class="plan box"><h2>Starter</h2><p class="price">৳99</p><p class="per">for 30 days</p><p class="what">5 designs, download all</p></div>
+    <div class="plan box main"><span class="pick">Recommended</span><h2>Plus</h2><p class="price">৳299</p><p class="per">for 30 days</p><p class="what">15 designs, download all</p></div>
+    <div class="plan box"><h2>Premium</h2><p class="price">৳999</p><p class="per">for 30 days</p><p class="what">Unlimited, and whole websites</p></div>
+  </div>
+  <div class="foot"><span class="tag">HTML and CSS, or Next.js + Tailwind</span><span class="web">recode.meer.men</span></div>
+</section>
+
+<section id="free" class="post">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>Your first design<br>is on us.</h1>
+  <p class="sub">Sign up, paste a link, and get the page back as code you can read and edit.</p>
+  <div class="free-row">
+    <div class="list box">
+      <p><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>No card needed</p>
+      <p><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>Edit the HTML and CSS</p>
+      <p><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>Download it as a ZIP</p>
+      <p><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>Or as Next.js + Tailwind</p>
+    </div>
+    <div class="zero box"><b>৳0</b><span>for your first design</span></div>
+  </div>
+  <div class="foot"><span class="tag">Start free today</span><span class="web">recode.meer.men</span></div>
+</section>
+
+<section id="how" class="post">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>Link in,<br>code out.</h1>
+  <p class="sub">Three steps, a few minutes, nothing to install.</p>
+  <div class="steps">
+    <div class="step box"><span class="n">1</span><h2>Paste a link</h2><p>Any page of any website.</p></div>
+    <div class="step box"><span class="n">2</span><h2>See the match</h2><p>Compared with the original on desktop, tablet and phone.</p></div>
+    <div class="step box last"><span class="n">3</span><h2>Take the code</h2><p>HTML and CSS, or Next.js with Tailwind.</p></div>
+  </div>
+  <div class="foot"><span class="tag">Your first design is free.</span><span class="web">recode.meer.men</span></div>
+</section>
+
+<section id="website" class="post">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>The whole website,<br>in one ZIP.</h1>
+  <p class="sub">Premium builds up to 50 pages at once and keeps the links between them working.</p>
+  <div class="site">
+    <svg class="wires" viewBox="0 0 920 330" aria-hidden="true"><g fill="none" stroke="#2ef58e" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round">
+      <path d="M155 165 C 240 165, 235 45, 320 45"/><path d="M155 165 C 240 165, 235 125, 320 125"/><path d="M155 165 C 240 165, 235 205, 320 205"/><path d="M155 165 C 240 165, 235 285, 320 285"/>
+      <path d="M500 45 C 590 45, 600 165, 690 165"/><path d="M500 125 C 590 125, 600 165, 690 165"/><path d="M500 205 C 590 205, 600 165, 690 165"/><path d="M500 285 C 590 285, 600 165, 690 165"/>
+    </g></svg>
+    <span class="page box root" style="left:75px;top:165px"><i></i>Home</span>
+    <span class="page box" style="left:410px;top:45px"><i></i>About</span>
+    <span class="page box" style="left:410px;top:125px"><i></i>Shop</span>
+    <span class="page box" style="left:410px;top:205px"><i></i>Blog</span>
+    <span class="page box" style="left:410px;top:285px"><i></i>Contact</span>
+    <span class="zip" style="left:800px;top:165px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>One ZIP</span>
+  </div>
+  <div class="foot"><span class="tag">Premium, ৳999 for 30 days</span><span class="web">recode.meer.men</span></div>
+</section>
+
+<section id="readable" class="post">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>Code a person<br>can read.</h1>
+  <p class="sub">Not a messy copy. Clean code with names that say what each part is.</p>
+  <div class="read">
+    <div class="editor box"><p class="name"><span>&lt;/&gt;</span> index.html</p><pre><span class="c">&lt;!-- Hero --&gt;</span>
+<b>&lt;section</b> <em>class</em>="hero"<b>&gt;</b>
+  <b>&lt;h1</b> <em>class</em>="hero-title"<b>&gt;</b>
+    Fresh from the farm
+  <b>&lt;/h1&gt;</b>
+  <b>&lt;a</b> <em>class</em>="hero-button"<b>&gt;</b>Shop now<b>&lt;/a&gt;</b>
+<b>&lt;/section&gt;</b></pre></div>
+    <div class="points">
+      <p class="box"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>Clear class names</p>
+      <p class="box"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>A comment on every section</p>
+      <p class="box"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>Phone and hover styles included</p>
+    </div>
+  </div>
+  <div class="foot"><span class="tag">Your first design is free.</span><span class="web">recode.meer.men</span></div>
+</section>
+
+<section id="prices-bn" class="post bn" lang="bn">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>সহজ দাম।<br>যখন দরকার, তখন নিন।</h1>
+  <p class="sub">প্রতিটি পেইড প্ল্যান ৩০ দিনের, নিজে থেকে রিনিউ হয় না।<br>পেমেন্ট করুন bKash দিয়ে।</p>
+  <div class="plans">
+    <div class="plan box"><h2>ফ্রি</h2><p class="price">৳০</p><p class="per">মেয়াদ নেই</p><p class="what">১টি ডিজাইন,<br>একদম ফ্রি</p></div>
+    <div class="plan box"><h2>স্টার্টার</h2><p class="price">৳৯৯</p><p class="per">৩০ দিনের জন্য</p><p class="what">৫টি ডিজাইন,<br>সব ডাউনলোড</p></div>
+    <div class="plan box main"><span class="pick">সেরা পছন্দ</span><h2>প্লাস</h2><p class="price">৳২৯৯</p><p class="per">৩০ দিনের জন্য</p><p class="what">১৫টি ডিজাইন,<br>সব ডাউনলোড</p></div>
+    <div class="plan box"><h2>প্রিমিয়াম</h2><p class="price">৳৯৯৯</p><p class="per">৩০ দিনের জন্য</p><p class="what">আনলিমিটেড,<br>পুরো ওয়েবসাইটও</p></div>
+  </div>
+  <div class="foot"><span class="tag">HTML ও CSS, অথবা Next.js + Tailwind</span><span class="web">recode.meer.men</span></div>
+</section>
+
+<section id="free-bn" class="post bn" lang="bn">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>প্রথম ডিজাইন<br>একদম ফ্রি।</h1>
+  <p class="sub">সাইন আপ করে লিংক দিন। পেজটি ফিরে পাবেন এমন কোডে, যা সহজে পড়া আর এডিট করা যায়।</p>
+  <div class="free-row">
+    <div class="list box">
+      <p><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>কোনো কার্ড লাগবে না</p>
+      <p><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>HTML ও CSS এডিট করুন</p>
+      <p><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>ZIP ফাইলে ডাউনলোড</p>
+      <p><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>অথবা Next.js + Tailwind</p>
+    </div>
+    <div class="zero box"><b>৳০</b><span>প্রথম ডিজাইনের জন্য</span></div>
+  </div>
+  <div class="foot"><span class="tag">আজই ফ্রি শুরু করুন</span><span class="web">recode.meer.men</span></div>
+</section>
+
+<section id="how-bn" class="post bn" lang="bn">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>লিংক দিন,<br>কোড নিন।</h1>
+  <p class="sub">মাত্র তিন ধাপ, কয়েক মিনিট। কিছুই ইনস্টল করতে হয় না।</p>
+  <div class="steps">
+    <div class="step box"><span class="n">১</span><h2>লিংক দিন</h2><p>যেকোনো ওয়েবসাইটের যেকোনো পেজ।</p></div>
+    <div class="step box"><span class="n">২</span><h2>মিল দেখুন</h2><p>Desktop, Tablet আর Mobile-এ মূল পেজের সঙ্গে মেলানো হয়।</p></div>
+    <div class="step box last"><span class="n">৩</span><h2>কোড নিন</h2><p>HTML ও CSS, অথবা Next.js আর Tailwind।</p></div>
+  </div>
+  <div class="foot"><span class="tag">প্রথম ডিজাইন একদম ফ্রি।</span><span class="web">recode.meer.men</span></div>
+</section>
+
+<section id="website-bn" class="post bn" lang="bn">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>পুরো ওয়েবসাইট,<br>এক ZIP ফাইলে।</h1>
+  <p class="sub">প্রিমিয়ামে একসঙ্গে ৫০ পেজ পর্যন্ত বানানো যায়, আর পেজগুলোর লিংকও ঠিকঠাক কাজ করে।</p>
+  <div class="site">
+    <svg class="wires" viewBox="0 0 920 330" aria-hidden="true"><g fill="none" stroke="#2ef58e" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round">
+      <path d="M155 165 C 240 165, 235 45, 320 45"/><path d="M155 165 C 240 165, 235 125, 320 125"/><path d="M155 165 C 240 165, 235 205, 320 205"/><path d="M155 165 C 240 165, 235 285, 320 285"/>
+      <path d="M500 45 C 590 45, 600 165, 690 165"/><path d="M500 125 C 590 125, 600 165, 690 165"/><path d="M500 205 C 590 205, 600 165, 690 165"/><path d="M500 285 C 590 285, 600 165, 690 165"/>
+    </g></svg>
+    <span class="page box root" style="left:75px;top:165px"><i></i>হোম</span>
+    <span class="page box" style="left:410px;top:45px"><i></i>পরিচিতি</span>
+    <span class="page box" style="left:410px;top:125px"><i></i>শপ</span>
+    <span class="page box" style="left:410px;top:205px"><i></i>ব্লগ</span>
+    <span class="page box" style="left:410px;top:285px"><i></i>যোগাযোগ</span>
+    <span class="zip" style="left:800px;top:165px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>এক ZIP</span>
+  </div>
+  <div class="foot"><span class="tag">প্রিমিয়াম, ৩০ দিন ৳৯৯৯</span><span class="web">recode.meer.men</span></div>
+</section>
+
+<section id="readable-bn" class="post bn" lang="bn">
+  <div class="top"><svg viewBox="4 4 24.5 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="28" y2="28"><stop stop-color="#8dffc6"/><stop offset=".5" stop-color="#2ef58e"/><stop offset="1" stop-color="#14c06c"/></linearGradient></defs><g fill="url(#g)"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19a9 9 0 0 1 4.8 16.6L28.5 28H22l-5.3-8.6a1 1 0 0 1 .9-1.5H19a4.3 4.3 0 0 0 0-8.6H9.5V13H4z"/><rect x="4" y="15.6" width="5.5" height="5" rx="1.3" opacity=".85"/><rect x="4" y="23" width="5.5" height="5" rx="1.3" opacity=".6"/><rect x="11.5" y="23" width="4.5" height="5" rx="1.3" opacity=".35"/><path d="M15.2 9.9q.75 2.95 3.7 3.7q-2.95.75-3.7 3.7q-.75-2.95-3.7-3.7q2.95-.75 3.7-3.7z"/></g></svg><span>RECODE</span></div>
+  <h1>পড়ে বোঝা যায়<br>এমন কোড।</h1>
+  <p class="sub">এলোমেলো কপি নয়। প্রতিটি অংশের নাম দেখেই বোঝা যায় সেটা কী।</p>
+  <div class="read">
+    <div class="editor box"><p class="name"><span>&lt;/&gt;</span> index.html</p><pre><span class="c">&lt;!-- Hero --&gt;</span>
+<b>&lt;section</b> <em>class</em>="hero"<b>&gt;</b>
+  <b>&lt;h1</b> <em>class</em>="hero-title"<b>&gt;</b>
+    Fresh from the farm
+  <b>&lt;/h1&gt;</b>
+  <b>&lt;a</b> <em>class</em>="hero-button"<b>&gt;</b>Shop now<b>&lt;/a&gt;</b>
+<b>&lt;/section&gt;</b></pre></div>
+    <div class="points">
+      <p class="box"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>পরিষ্কার class নাম</p>
+      <p class="box"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>প্রতিটি সেকশনে কমেন্ট</p>
+      <p class="box"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>Mobile আর hover স্টাইলও থাকে</p>
+    </div>
+  </div>
+  <div class="foot"><span class="tag">প্রথম ডিজাইন একদম ফ্রি।</span><span class="web">recode.meer.men</span></div>
+</section>
+
+</body></html>
