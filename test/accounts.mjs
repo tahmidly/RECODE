@@ -56,7 +56,7 @@ function visitor(name) {
   const v = { jar, get: u => ask('GET', u), post: (u, b) => ask('POST', u, b || {}), put: (u, b) => ask('PUT', u, b), me: async () => (await ask('GET', '/api/me?full')).json() };
   v.convert = async (url = 'https://example.com') => {
     const res = await v.post('/api/convert', { url }), data = await res.json(); if (!res.ok) return { status: res.status, ...data };
-    const text = await (await v.get(`/api/jobs/${data.job}`)).text(), last = JSON.parse(text.trim().split('\n\n').at(-1).slice(6)); return { status: res.status, ...(last.result || { failed: last.text }) };
+    const text = await (await v.get(`/api/jobs/${data.job}`)).text(), last = JSON.parse(text.trim().split('\n\n').at(-1).split('\n').find(l => l.startsWith('data: ')).slice(6)); return { status: res.status, ...(last.result || { failed: last.text }) };
   };
   v.buy = async plan => { const { url } = await (await v.post(`/api/pay/${plan}`)).json(); return (await fetch(url, { redirect: 'manual' })).headers.get('location'); };
   return v;
@@ -122,7 +122,7 @@ const sitesOf = async v => (await v.get('/api/sites')).json(), states = async v 
 check('whole websites need Premium', (await pro.post('/api/site', site)).status === 402 && (await pro.post('/api/site/scan', { url: SITE[0] })).status === 402 && (await visitor().post('/api/site', site)).status === 401);
 await pro.buy('pro'); clock += 1000; let many = 0; for (let i = 0; i < 35; i++) if ((await pro.convert()).name) many++;
 check('Premium has no limit', many === 35 && (await pro.me()).left === null && (await pro.me()).sites);
-const scan = await (await pro.post('/api/site/scan', { url: 'example.com' })).json(); check('Premium finds the pages of a website', JSON.parse((await (await pro.get(`/api/jobs/${scan.job}`)).text()).trim().split('\n\n').at(-1).slice(6)).result.pages.length === 4);
+const scan = await (await pro.post('/api/site/scan', { url: 'example.com' })).json(); check('Premium finds the pages of a website', JSON.parse((await (await pro.get(`/api/jobs/${scan.job}`)).text()).trim().split('\n\n').at(-1).split('\n').find(l => l.startsWith('data: ')).slice(6)).result.pages.length === 4);
 slow = 200; const look = async u => (await (await pro.post('/api/site/scan', { url: u })).json()).job, l1 = await look('https://example.com/shop/'), l2 = await look('https://example.com/shop/'), l3 = await look('https://example.com/other/'); slow = 0;
 const ending = async id => (await (await pro.get(`/api/jobs/${id}`)).text()).trim().split('\n\n').at(-1);
 check('searching again joins the running search, and another website replaces it', l1 === l2 && l1 !== l3 && (await ending(l1)).includes('error') && (await ending(l3)).includes('done'));

@@ -29,7 +29,7 @@ export async function shoot(page, width) {
     height = now;
   }
   return page.screenshot({
-    fullPage: true, animations: 'disabled', caret: 'hide', timeout: 60000,
+    fullPage: true, animations: 'disabled', caret: 'hide', timeout: 120000, // tall pages on a busy server
     clip: { x: 0, y: 0, width, height: Math.min(height, MAX_HEIGHT) },
   });
 }

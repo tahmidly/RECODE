@@ -30,10 +30,18 @@ export function followJob(job, onLog, onPicture, onQueue, onOff) {
       if (m.type === 'picture') return onPicture?.(m);
       if (m.type === 'queue') return onQueue?.(m.queue);
       if (m.type === 'off') return onOff?.(m.off);
-      events.close();
+      events.close(); clearTimeout(away);
       if (m.type === 'done') resolve(m.result); else reject(Object.assign(new Error(m.text), { cancelled: m.cancelled }));
     };
-    events.onerror = () => { events.close(); reject(Object.assign(new Error('Lost contact with RECODE. Check that the server is still running.'), { lost: true })); };
+    // The browser reconnects by itself after a dropped connection. Give up only when it cannot
+    // (the job is gone) or when RECODE stays out of reach for a minute.
+    let away = null;
+    const lost = () => { events.close(); reject(Object.assign(new Error('Lost contact with RECODE. Check your connection and open the build again.'), { lost: true })); };
+    events.onopen = () => { clearTimeout(away); away = null; };
+    events.onerror = () => {
+      if (events.readyState === EventSource.CLOSED) return lost();
+      away ??= setTimeout(lost, 60000);
+    };
   });
 }
 

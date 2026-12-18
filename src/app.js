@@ -113,7 +113,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     const id = randomUUID(), job = { id, log: [], done: null, clients: new Set(), owner, url, since: null, stop: new AbortController(), off: options && leftOut(options), skipper: new EventTarget() }, save = keep(job, `/api/jobs/${id}/picture`);
     jobs.set(id, job);
     job.skip = steps => { job.off = [...new Set([...job.off, ...steps])]; job.skipper.dispatchEvent(new CustomEvent('skip', { detail: steps })); emit({ type: 'off', off: job.off }); };
-    const emit = e => { job.log.push(e); for (const c of job.clients) c.write(`data: ${JSON.stringify(e)}\n\n`); };
+    const emit = e => { job.log.push(e); for (const c of job.clients) c.write(`id: ${job.log.length}\ndata: ${JSON.stringify(e)}\n\n`); };
     const finish = e => { if (job.done) return; emit(e); job.done = true; job.body = null; job.failed = e.type === 'error'; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
     if (job.off) emit({ type: 'off', off: job.off });
     let started = false; const { signal } = job.stop, cancelled = { type: 'error', text: 'Cancelled', cancelled: true };
@@ -289,11 +289,15 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       const job = jobs.get(name);
       if (!job) throw refuse(404, 'Job not found');
       if (which === 'picture') return sendPicture(res, job.body);
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-      for (const e of job.log) res.write(`data: ${JSON.stringify(e)}\n\n`);
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+      // After a dropped connection the browser reconnects by itself and says what it saw last: send only the rest.
+      const seen = Math.min(Math.max(+req.headers['last-event-id'] || 0, 0), job.log.length);
+      job.log.slice(seen).forEach((e, i) => res.write(`id: ${seen + i + 1}\ndata: ${JSON.stringify(e)}\n\n`));
       if (job.done) return res.end();
       if (job.queue) res.write(`data: ${JSON.stringify({ type: 'queue', queue: job.queue })}\n\n`);
-      job.clients.add(res); req.on('close', () => job.clients.delete(res)); return;
+      // Cloudflare closes a connection that stays quiet for about 100 seconds, and one step can take longer.
+      const beat = setInterval(() => res.write(': still working\n\n'), 20000);
+      job.clients.add(res); req.on('close', () => { clearInterval(beat); job.clients.delete(res); }); return;
     }
     if (what === 'pay' && name === 'callback') {
       const p = pay && store.payment(url.searchParams.get('paymentID') || '');
