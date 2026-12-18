@@ -12,24 +12,19 @@ const PROBLEMS = {
   off: 'Google sign-in is not connected yet.',
 };
 
-// A page turning into its code: the left side of the card
+// The left side of the card: a quiet picture with the name and one line.
+// The picture is drawn in web/art/sign-in-dunes.html and saved as public/brand/sign-in.jpg.
 function Picture() {
-  const lines = [
-    ['<section', ' class="hero">'], ['  <h1>', 'Fresh bread, every morning', '</h1>'], ['  <a', ' class="button"', ' href="#order">'],
-    ['.hero', ' {'], ['  display:', ' grid;'], ['  gap:', ' 24px;'], ['}'],
-  ];
   return (
-    <div className="relative hidden overflow-hidden rounded-2xl border border-white/5 bg-[radial-gradient(120%_80%_at_20%_0%,#0f5a35_0%,#06241a_45%,#030d09_100%)] p-7 md:flex md:flex-col">
-      <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(#ffffff08_1px,transparent_1px),linear-gradient(90deg,#ffffff08_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(circle_at_30%_30%,black,transparent_75%)]" />
+    <div className="relative hidden overflow-hidden rounded-2xl bg-[#03120b] bg-[url(/brand/sign-in.jpg)] bg-cover bg-center p-7 md:flex md:flex-col">
       <div className="relative flex items-center justify-between">
         <a href="/" translate="no" className="flex items-center gap-2.5 text-lg font-bold"><img src="/brand/recode-mark.svg" alt="" className="size-8" />RECODE</a>
-        <a href="/" className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-ink/90 hover:bg-white/10"><ArrowLeft className="size-3.5" aria-hidden="true" />Back to website</a>
+        <a href="/" className="flex items-center gap-1.5 rounded-full border border-white/10 bg-black/25 px-3.5 py-1.5 text-sm text-ink/90 backdrop-blur hover:bg-black/40"><ArrowLeft className="size-3.5" aria-hidden="true" />Back to website</a>
       </div>
-      <div aria-hidden="true" translate="no" className="relative mt-auto mb-10 rounded-xl border border-white/10 bg-black/40 p-5 font-mono text-[13px] leading-7 shadow-[0_30px_80px_-30px_#000] backdrop-blur">
-        <div className="mb-3 flex gap-1.5"><span className="size-2.5 rounded-full bg-white/15" /><span className="size-2.5 rounded-full bg-white/15" /><span className="size-2.5 rounded-full bg-green/70" /></div>
-        {lines.map((l, i) => <div key={i} className="whitespace-pre"><span className="text-green">{l[0]}</span><span className="text-[#9fd8bd]">{l[1]}</span>{l[2] && <span className="text-ink/80">{l[2]}</span>}</div>)}
+      <div className="relative mt-auto">
+        <p className="max-w-[15ch] text-3xl leading-tight font-medium tracking-tight">Any website, as code you can read.</p>
+        <p className="mt-3 max-w-[34ch] text-ink/70">Paste a link. Get tidy HTML and CSS you can read and edit.</p>
       </div>
-      <p className="relative max-w-[15ch] text-3xl leading-tight font-medium tracking-tight">Any website, as code you can read.</p>
     </div>
   );
 }
