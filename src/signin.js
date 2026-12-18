@@ -72,8 +72,8 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
     if (!EMAIL.test(email)) return answer(res, 400, { error: 'Enter a valid email address.' });
     if (password.length < 8 || password.length > 200) return answer(res, 400, { error: 'Use a password of at least 8 characters.' });
     if (kind === 'up') {
-      const name = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
-      if (!name) return answer(res, 400, { error: 'Enter your name.' });
+      // Only an email and a password: the name starts as the first part of the email.
+      const name = (String(body.name || '').trim().replace(/\s+/g, ' ') || email.split('@')[0]).slice(0, 80);
       if (!newAccounts(ip(req))) return answer(res, 429, { error: 'Too many new accounts from here. Try again in an hour.' });
       const id = store.addPasswordUser({ email, name, password: await hashPassword(password) });
       if (!id) return answer(res, 409, { error: 'This email already has an account. Sign in instead.' });

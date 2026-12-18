@@ -33,18 +33,18 @@ const field = 'h-12 w-full rounded-xl border border-line bg-white/[0.03] px-4 te
 
 export function SignIn() {
   const query = new URLSearchParams(location.search), next = safeNext(query.get('next'));
-  const [mode, setMode] = useState(query.get('mode') === 'sign-in' ? 'sign-in' : 'sign-up'), creating = mode === 'sign-up';
-  const [form, setForm] = useState({ name: '', email: '', password: '' }), [show, setShow] = useState(false);
+  const [mode, setMode] = useState(['register', 'sign-up'].includes(query.get('mode')) ? 'sign-up' : 'sign-in'), creating = mode === 'sign-up';
+  const [form, setForm] = useState({ email: '', password: '' }), [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(PROBLEMS[query.get('error')] || ''), [forgot, setForgot] = useState(false);
   const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
 
   function switchTo(to) {
     setMode(to); setError(''); setForgot(false);
-    const u = new URL(location.href); u.searchParams.set('mode', to); u.searchParams.delete('error'); history.replaceState(null, '', u);
+    const u = new URL(location.href); u.searchParams.set('mode', to === 'sign-up' ? 'register' : 'sign-in'); u.searchParams.delete('error'); history.replaceState(null, '', u);
   }
   async function submit(e) {
     e.preventDefault(); setBusy(true); setError('');
-    try { await withPassword(mode, creating ? form : { email: form.email, password: form.password }); location.href = next; }
+    try { await withPassword(mode, form); location.href = next; }
     catch (err) { setError(err.message); setBusy(false); }
   }
 
@@ -56,14 +56,13 @@ export function SignIn() {
           <Picture />
           <div className="flex flex-col justify-center px-4 py-8 sm:px-10 md:py-10">
             <a href="/" translate="no" className="mb-8 flex items-center gap-2.5 text-lg font-bold md:hidden"><img src="/brand/recode-mark.svg" alt="" className="size-8" />RECODE</a>
-            <h1 className="text-[2rem] leading-tight font-medium tracking-tight">{creating ? 'Create an account' : 'Welcome back'}</h1>
-            <p className="mt-2 text-sm text-muted">
-              {creating ? 'Already have an account?' : 'New to RECODE?'}{' '}
-              <button type="button" onClick={() => switchTo(creating ? 'sign-in' : 'sign-up')} className="font-medium text-green underline-offset-4 hover:underline">{creating ? 'Sign in' : 'Create an account'}</button>
-            </p>
+            <div role="group" aria-label="Sign in or register" className="mb-8 grid grid-cols-2 rounded-xl border border-line bg-white/[0.03] p-1 text-sm font-medium">
+              {[['sign-in', 'Sign in'], ['sign-up', 'Register']].map(([id, label]) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => switchTo(id)} className={`h-10 rounded-lg transition-colors ${mode === id ? 'bg-green text-ground' : 'text-muted hover:text-ink'}`}>{label}</button>)}
+            </div>
+            <h1 className="text-[2rem] leading-tight font-medium tracking-tight">{creating ? 'Create your account' : 'Welcome back'}</h1>
+            <p className="mt-2 text-sm text-muted">{creating ? 'Your first design is free. No card needed.' : 'Sign in to see your designs.'}</p>
 
             <form onSubmit={submit} className="mt-8 space-y-3.5" noValidate>
-              {creating && <label className="block"><span className="sr-only">Your name</span><input value={form.name} onChange={set('name')} placeholder="Your name" autoComplete="name" required maxLength={80} className={field} /></label>}
               <label className="block"><span className="sr-only">Email</span><input type="email" value={form.email} onChange={set('email')} placeholder="Email" autoComplete="email" required className={field} /></label>
               <div className="relative">
                 <label className="block"><span className="sr-only">Password</span><input type={show ? 'text' : 'password'} value={form.password} onChange={set('password')} placeholder={creating ? 'Password, at least 8 characters' : 'Password'} autoComplete={creating ? 'new-password' : 'current-password'} required minLength={8} className={`${field} pr-12`} /></label>
@@ -73,13 +72,12 @@ export function SignIn() {
               {forgot && <p className="rounded-xl border border-line bg-white/[0.03] px-4 py-3 text-sm text-muted">Continue with Google using the same email. Then set a new password under Account.</p>}
               {error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">{error}</p>}
               <button disabled={busy} className="btn-green flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-green font-medium text-ground disabled:opacity-60">
-                {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{creating ? 'Create account' : 'Sign in'}
+                {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{creating ? 'Register' : 'Sign in'}
               </button>
             </form>
 
             <div className="my-6 flex items-center gap-4 text-xs text-muted"><span className="h-px flex-1 bg-line" />Or continue with<span className="h-px flex-1 bg-line" /></div>
             <GoogleButton next={next} />
-            {creating && <p className="mt-6 text-xs text-muted">Your first design is free. No card needed.</p>}
           </div>
         </div>
       </main>

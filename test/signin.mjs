@@ -64,9 +64,9 @@ function post(address, body, cookies = {}, from = '1.1.1.1') {
   let out = ''; const res = { status: 0, headers: {}, writeHead(s, h) { this.status = s; this.headers = h; }, end(b) { out = b; } };
   return auth.handle(req, res, new URL(address, 'https://recode.test')).then(() => ({ ...res, body: JSON.parse(out || '{}'), cookies: Object.fromEntries([res.headers['set-cookie'] || []].flat().map(c => c.split(';')[0].split('='))) }));
 }
-{ const made = await post('/auth/sign-up', { name: 'Pat Word', email: 'pat@example.com', password: 'longenough1' });
+{ const made = await post('/auth/sign-up', { email: 'pat@example.com', password: 'longenough1' });
   const me = await user({ recode_session: made.cookies.recode_session });
-  check('an account can be made with an email and a password', made.status === 200 && me?.name === 'Pat Word' && me.hasPassword && !me.verified);
+  check('an account can be made with an email and a password', made.status === 200 && me?.name === 'pat' && me.hasPassword && !me.verified);
   check('the password is not kept as it is', !fs.readFileSync(path.join(dir, 'recode.db')).includes('longenough1'));
   check('the same email cannot get a second account', (await post('/auth/sign-up', { name: 'X', email: 'PAT@example.com', password: 'longenough2' })).status === 409);
   check('a short password is refused', (await post('/auth/sign-up', { name: 'Y', email: 'y2@example.com', password: 'short' })).status === 400);
