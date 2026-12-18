@@ -170,7 +170,7 @@ export default function Account() {
   return (
     <div className="glow min-h-screen lg:grid lg:grid-cols-[248px_1fr]">
       <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-ground/60 p-4 lg:flex">
-        <div className="flex h-14 items-center px-2"><Brand /></div>
+        <div className="flex h-14 items-center px-2"><Brand to="/account" onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(''); }} /></div>
         <nav aria-label="Dashboard" className="mt-5 space-y-1">
           {sections.map(([id, name, Icon]) => (
             <Go key={id} to={id} go={go} aria-current={place === id ? 'page' : undefined} className={cn('flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors', place === id ? 'bg-green/12 text-green' : 'text-muted hover:bg-white/5 hover:text-ink')}>
@@ -189,7 +189,7 @@ export default function Account() {
       </aside>
 
       <div className="min-w-0">
-        <header className="flex h-18 items-center justify-between gap-4 border-b border-line px-5 lg:hidden"><Brand /><div className="flex items-center gap-3"><LangSwitch /><AccountMenu me={me} local={config.local} /></div></header>
+        <header className="flex h-18 items-center justify-between gap-4 border-b border-line px-5 lg:hidden"><Brand to="/account" onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(''); }} /><div className="flex items-center gap-3"><LangSwitch /><AccountMenu me={me} local={config.local} /></div></header>
         <main className="mx-auto max-w-6xl px-5 pt-8 pb-28 sm:px-8 lg:px-10 lg:pt-10 lg:pb-14">
           {error && <p role="alert" className="mb-6 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
           {loading && !error && <Waiting page text="Loading your account" />}

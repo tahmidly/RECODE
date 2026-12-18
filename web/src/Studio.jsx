@@ -172,7 +172,7 @@ export default function Studio() {
     <div className="glow flex min-h-screen flex-col lg:h-screen">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line px-4 py-3 xl:grid xl:grid-cols-[1fr_auto_1fr]">
         <div className="flex min-w-0 items-center gap-4 max-sm:w-full">
-          <Brand />
+          <Brand to="/account" />
           {projects.length > 0 && (
             <div className="relative min-w-0 border-l border-line pl-4">
               <select aria-label="Converted pages" value={project?.name || ''} className="h-10 w-full max-w-56 cursor-pointer appearance-none truncate rounded-xl bg-transparent pr-8 pl-2 text-sm font-medium text-muted hover:bg-white/5 hover:text-ink"
