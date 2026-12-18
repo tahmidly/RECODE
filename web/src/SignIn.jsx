@@ -34,7 +34,7 @@ const field = 'h-12 w-full rounded-xl border border-line bg-white/[0.03] px-4 te
 export function SignIn() {
   const query = new URLSearchParams(location.search), next = safeNext(query.get('next'));
   const [mode, setMode] = useState(['register', 'sign-up'].includes(query.get('mode')) ? 'sign-up' : 'sign-in'), creating = mode === 'sign-up';
-  const [form, setForm] = useState({ email: '', password: '' }), [show, setShow] = useState(false);
+  const [form, setForm] = useState({ name: '', email: '', password: '', again: '' }), [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(PROBLEMS[query.get('error')] || ''), [forgot, setForgot] = useState(false);
   const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
 
@@ -43,8 +43,10 @@ export function SignIn() {
     const u = new URL(location.href); u.searchParams.set('mode', to === 'sign-up' ? 'register' : 'sign-in'); u.searchParams.delete('error'); history.replaceState(null, '', u);
   }
   async function submit(e) {
-    e.preventDefault(); setBusy(true); setError('');
-    try { await withPassword(mode, form); location.href = next; }
+    e.preventDefault(); setError('');
+    if (creating && form.password !== form.again) { setError('The two passwords are not the same.'); return; }
+    setBusy(true);
+    try { await withPassword(mode, creating ? { name: form.name, email: form.email, password: form.password } : { email: form.email, password: form.password }); location.href = next; }
     catch (err) { setError(err.message); setBusy(false); }
   }
 
@@ -63,11 +65,13 @@ export function SignIn() {
             <p className="mt-2 text-sm text-muted">{creating ? 'Your first design is free. No card needed.' : 'Sign in to see your designs.'}</p>
 
             <form onSubmit={submit} className="mt-8 space-y-3.5" noValidate>
+              {creating && <label className="block"><span className="sr-only">Your name</span><input value={form.name} onChange={set('name')} placeholder="Your name" autoComplete="name" required maxLength={80} className={field} /></label>}
               <label className="block"><span className="sr-only">Email</span><input type="email" value={form.email} onChange={set('email')} placeholder="Email" autoComplete="email" required className={field} /></label>
               <div className="relative">
                 <label className="block"><span className="sr-only">Password</span><input type={show ? 'text' : 'password'} value={form.password} onChange={set('password')} placeholder={creating ? 'Password, at least 8 characters' : 'Password'} autoComplete={creating ? 'new-password' : 'current-password'} required minLength={8} className={`${field} pr-12`} /></label>
                 <button type="button" onClick={() => setShow(s => !s)} aria-label={show ? 'Hide the password' : 'Show the password'} className="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted hover:text-ink">{show ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}</button>
               </div>
+              {creating && <label className="block"><span className="sr-only">Confirm password</span><input type={show ? 'text' : 'password'} value={form.again} onChange={set('again')} placeholder="Confirm password" autoComplete="new-password" required minLength={8} className={field} /></label>}
               {!creating && <div className="text-right"><button type="button" onClick={() => setForgot(f => !f)} className="text-sm text-muted hover:text-ink">Forgot your password?</button></div>}
               {forgot && <p className="rounded-xl border border-line bg-white/[0.03] px-4 py-3 text-sm text-muted">Continue with Google using the same email. Then set a new password under Account.</p>}
               {error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">{error}</p>}
