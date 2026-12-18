@@ -8,7 +8,7 @@ new Function('window', dictionary)(window);
 const { words, patterns } = window.recodeBangla, has = t => Object.hasOwn(words, t) || patterns.some(([test]) => test.test(t));
 
 // Texts that stay as they are: brand names, code in the drawings, and errors only the owner of the server can see
-const SAME = new Set(`RECODE|HTML|CSS|ZIP|bKash|Creative Dima|example.com|example|index.html|style.css|https://yourwebsite.com|01XXXXXXXXX|H|woff2|WordPress|Framer|Tailwind|Tailwind CSS|Shopify|Bootstrap|React|Webflow|Next.js|Vue|Angular|Svelte|Laravel|Astro|Wix|Elementor|BKASH_MODE must be sandbox or live|bKash did not accept the merchant keys|This kind of PNG is not supported|The build failed|Guest|bKash answered 3|bKash could not start the payment`.split('|'));
+const SAME = new Set(`RECODE|HTML|CSS|ZIP|bKash|example.com|example|index.html|style.css|https://yourwebsite.com|01XXXXXXXXX|H|woff2|WordPress|Framer|Tailwind|Tailwind CSS|Shopify|Bootstrap|React|Webflow|Next.js|Vue|Angular|Svelte|Laravel|Astro|Wix|Elementor|BKASH_MODE must be sandbox or live|bKash did not accept the merchant keys|This kind of PNG is not supported|The build failed|Guest|bKash answered 3|bKash could not start the payment`.split('|'));
 const CODE = /^[^A-Za-z]*$|^https?:|^[.#{};]|^[\w-]+: .*;$|^(var|rgb|color|padding|border-radius|--)|^[\d.]+(px|%|rem)$/;
 
 const found = new Map(); // text -> where

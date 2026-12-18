@@ -115,7 +115,7 @@ window.recodeBangla = {
 
     'How do I pay?': 'পেমেন্ট করব কীভাবে?',
 
-    'Got a link?': 'আপনার প্রথম পেজটি', 'Let’s see its code.': 'এখনই কনভার্ট করুন', 'Any website, as code you can read.': 'ওয়েবসাইটের ডিজাইন থেকে HTML ও CSS কোড।', 'Payments by bKash': 'বিকাশে পেমেন্ট করা যায়', '© 2026 RECODE': '© ২০২৬ RECODE', 'Design: Skillgrove template by': 'ডিজাইন: Skillgrove টেমপ্লেট, বানিয়েছেন', 'Paste a page address': 'পেজের লিংক দিন', 'Back to top': 'ওপরে যান',
+    'Got a link?': 'আপনার প্রথম পেজটি', 'Let’s see its code.': 'এখনই কনভার্ট করুন', 'Any website, as code you can read.': 'ওয়েবসাইটের ডিজাইন থেকে HTML ও CSS কোড।', 'Payments by bKash': 'বিকাশে পেমেন্ট করা যায়', '© 2026 RECODE': '© ২০২৬ RECODE', 'Paste a page address': 'পেজের লিংক দিন', 'Back to top': 'ওপরে যান',
 
     // ---------- Sign in ----------
     'Sign in to RECODE': 'RECODE-এ লগইন করুন', 'HTML and CSS you can edit': 'HTML ও CSS এডিট করার সুবিধা', '1 ZIP download': '১টি ZIP ডাউনলোড', 'Continue with Google': 'গুগল দিয়ে লগইন করুন', 'Sign-in did not work': 'লগইন করা যায়নি', 'Signing you in': 'লগইন হচ্ছে',
