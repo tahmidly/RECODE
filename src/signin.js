@@ -44,7 +44,7 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
   const ip = req => req.headers['cf-connecting-ip'] || req.socket?.remoteAddress || '';
   const cookie = (name, value, age, { readable = false } = {}) => `${name}=${value}; Path=/; Max-Age=${age}; SameSite=Lax${readable ? '' : '; HttpOnly'}${home.protocol === 'https:' ? '; Secure' : ''}`;
   // Name and picture without the email, readable by the pages, so the profile picture shows before anything is loaded.
-  const whoCookie = u => cookie(WHO, Buffer.from(JSON.stringify({ name: u.name, image: u.image || '' })).toString('base64url'), DAYS * 86400, { readable: true });
+  const whoCookie = u => cookie(WHO, Buffer.from(JSON.stringify({ name: u.name, image: u.image || '', at: Date.now() })).toString('base64url'), DAYS * 86400, { readable: true });
   const started = (id, u) => [cookie(SESSION, store.newSession(id), DAYS * 86400), whoCookie(u)];
   const go = (res, to, cookies = []) => { res.writeHead(302, { location: to, 'set-cookie': cookies, 'cache-control': 'no-store' }); res.end(); };
   const answer = (res, status, body, cookies = []) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'set-cookie': cookies }); res.end(JSON.stringify(body)); };

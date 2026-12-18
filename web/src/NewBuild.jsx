@@ -3,7 +3,8 @@ import { MousePointerClick, ScanSearch, SlidersHorizontal, Smartphone, Sparkles,
 import { cn } from '@/lib/utils';
 import { readAddress } from '@/lib/api';
 import { fill, savedOptions, saveOptions } from '@/lib/options';
-import { Dialog } from './ui.jsx';
+import { knownPerson } from '@/lib/account';
+import { button, Dialog } from './ui.jsx';
 
 const KINDS = [['page', 'Only this link'], ['site', 'Whole website']];
 const OPTIONS = [
@@ -17,6 +18,27 @@ const choice = 'inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-xl 
 const Switch = ({ on }) => <span aria-hidden="true" className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors', on ? 'bg-green' : 'bg-white/15')}><span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full transition-transform', on ? 'translate-x-4 bg-night' : 'bg-white/80')} /></span>;
 
 // What to keep. Everything that is off makes the build shorter.
+// Shown once after each sign-in while fast mode is on, so nobody wonders why parts are left out.
+const TOLD = 'recode-fast-told';
+function FastNotice({ open, onOff, onClose }) {
+  return (
+    <Dialog open={open} onClose={onClose} label="Fast mode is on">
+      <span className="grid size-11 place-items-center rounded-xl bg-green/15 text-green"><Zap className="size-5" aria-hidden="true" /></span>
+      <h2 className="mt-5 text-xl font-medium tracking-tight">Fast mode is on</h2>
+      <p className="mt-1.5 text-sm text-muted">Your builds skip these parts and finish about 5 times faster.</p>
+      <ul className="mt-5 space-y-3 border-y border-line py-4">
+        {OPTIONS.map(([id, name, hint, Icon]) => <li key={id} className="flex gap-3 text-sm"><Icon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" /><span><span className="block font-medium">{name}</span><span className="block text-muted">{hint}</span></span></li>)}
+      </ul>
+      <p className="mt-4 text-xs text-muted">Change it any time with the switch, or pick parts under Customize.</p>
+      {/* Got it comes first, so the window starts on it; it still shows on the right. */}
+      <div className="mt-6 flex flex-row-reverse justify-start gap-2">
+        <button type="button" onClick={onClose} className="btn-green inline-flex h-10 items-center rounded-xl px-5 text-sm font-medium">Got it</button>
+        <button type="button" onClick={onOff} className={button}>Turn it off</button>
+      </div>
+    </Dialog>
+  );
+}
+
 function Options({ open, value, onChange, onClose }) {
   return (
     <Dialog open={open} onClose={onClose} label="Customize" wide>
@@ -48,6 +70,9 @@ export default function NewBuild({ me, onSite, onPage, plans }) {
   const [choosing, setChoosing] = useState(false), off = Object.values(options).filter(on => !on).length, fast = off === OPTIONS.length;
   const full = kind === 'page' && me.left === 0;
   const choose = next => { setOptions(next); saveOptions(next); };
+  // Each sign-in writes a new time into the small name cookie, so the notice comes back once per sign-in.
+  const [signedIn] = useState(() => String(knownPerson()?.at || '')), [notice, setNotice] = useState(() => fast && !!signedIn && localStorage.getItem(TOLD) !== signedIn);
+  const closeNotice = () => { setNotice(false); try { localStorage.setItem(TOLD, signedIn); } catch { /* private window */ } };
   function submit(e) {
     e.preventDefault();
     const url = readAddress(new FormData(e.target).get('url'));
@@ -90,6 +115,7 @@ export default function NewBuild({ me, onSite, onPage, plans }) {
         </div>
       </div>
       <Options open={choosing} value={options} onChange={choose} onClose={() => setChoosing(false)} />
+      <FastNotice open={notice} onClose={closeNotice} onOff={() => { choose(fill(true)); closeNotice(); }} />
       {error && <p id="site-url-error" role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
       {full && <p className="mt-3 text-sm text-muted">{`You have used every design in your ${me.planName} plan.`}</p>}
     </form>
