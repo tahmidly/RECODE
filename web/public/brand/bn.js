@@ -118,8 +118,8 @@ window.recodeBangla = {
     'Got a link?': 'আপনার প্রথম পেজটি', 'Let’s see its code.': 'এখনই কনভার্ট করুন', 'Any website, as code you can read.': 'ওয়েবসাইটের ডিজাইন থেকে HTML ও CSS কোড।', 'Payments by bKash': 'বিকাশে পেমেন্ট করা যায়', '© 2026 RECODE': '© ২০২৬ RECODE', 'Paste a page address': 'পেজের লিংক দিন', 'Back to top': 'ওপরে যান',
 
     // ---------- Sign in ----------
-    'Sign in to RECODE': 'RECODE-এ লগইন করুন', 'HTML and CSS you can edit': 'HTML ও CSS এডিট করার সুবিধা', '1 ZIP download': '১টি ZIP ডাউনলোড', 'Continue with Google': 'গুগল দিয়ে লগইন করুন', 'Sign-in did not work': 'লগইন করা যায়নি', 'Signing you in': 'লগইন হচ্ছে',
-    'Google sign-in is not connected yet. Add the Clerk keys to the .env file.': 'গুগল লগইন এখনো চালু হয়নি। .env ফাইলে Clerk-এর কী যোগ করুন।',
+    'Sign-in was cancelled. Try again when you are ready.': 'লগইন বাতিল হয়েছে। চাইলে আবার চেষ্টা করুন।', 'The sign-in took too long. Try again.': 'লগইনে অনেক সময় লেগেছে। আবার চেষ্টা করুন।', 'Google did not confirm the sign-in. Try again.': 'Google লগইন নিশ্চিত করেনি। আবার চেষ্টা করুন।', 'This Google account has no confirmed email address.': 'এই Google অ্যাকাউন্টের ইমেইল ভেরিফাই করা নেই।', 'Google sign-in is not connected yet.': 'Google লগইন এখনো চালু হয়নি।', 'Google sign-in is not connected yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the .env file.': 'Google লগইন এখনো চালু হয়নি। .env ফাইলে GOOGLE_CLIENT_ID আর GOOGLE_CLIENT_SECRET দিন।', 'Use your Google account. There is no password to remember.': 'আপনার Google অ্যাকাউন্ট দিয়ে ঢুকুন। কোনো পাসওয়ার্ড মনে রাখতে হবে না।', '1 free design': '১টি ফ্রি ডিজাইন', 'Your designs stay in your account': 'আপনার ডিজাইন আপনার অ্যাকাউন্টেই থাকবে', 'Sign in to RECODE': 'RECODE-এ লগইন করুন', 'HTML and CSS you can edit': 'HTML ও CSS এডিট করার সুবিধা', '1 ZIP download': '১টি ZIP ডাউনলোড', 'Continue with Google': 'গুগল দিয়ে লগইন করুন',
+   
 
     // ---------- Build options, skipping ----------
     Customize: 'Customize', 'Make it fast': 'Fast mode', 'Turned off parts make it faster': 'যা লাগবে না বন্ধ রাখুন, কাজ তাড়াতাড়ি হবে',

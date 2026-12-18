@@ -1,8 +1,5 @@
-import { freshen } from './account.js';
-
 // A refusal can carry a reason: 'signin' needs an account, 'upgrade' needs a plan.
 export async function api(path, options) {
-  await freshen();
   const res = await fetch(path, options);
   if (!res.ok) { const e = await res.json().catch(() => ({})); throw Object.assign(new Error(e.error || `Request failed (${res.status})`), { reason: e.reason }); }
   return res;

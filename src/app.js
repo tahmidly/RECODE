@@ -18,7 +18,7 @@ const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
 const sendPublic = createStatic(PUBLIC);
 const EDITABLE = { html: 'index.html', css: 'css/style.css' };
 const TRASH_DAYS = 30; // how long a deleted design can be restored
-const APP_PAGES = ['studio', 'account', 'sign-in', 'sso-callback'];
+const APP_PAGES = ['studio', 'account', 'sign-in'];
 const inside = (base, rel) => { const p = path.resolve(base, '.' + path.sep + rel); return p.startsWith(base + path.sep) ? p : null; };
 const finite = n => (Number.isFinite(n) ? n : null); // JSON has no Infinity: null means no limit
 const refuse = (code, error, reason) => Object.assign(new Error(error), { status: code, reason });
@@ -251,8 +251,35 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     }
   }
 
+  const sitesOf = who => store.sites(who.id).map(s => { const n = live.get(s.id); if (!n && turns.has(s.id)) return { ...s, queue: lines.convert.place(turns.get(s.id)) }; return n ? { ...s, live: { url: n.url, off: n.off, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; });
+  const config = () => ({ google: !!auth.on, payments: !!(pay || number), local });
+  async function meOf(who, full) {
+    if (full) await retryUnclear(who);
+    const a = store.allowance(who), job = running(who);
+    return {
+      job: job && { id: job.id, url: job.url, seconds: job.since ? Math.round((Date.now() - job.since) / 1000) : 0, log: job.log.filter(e => e.type === 'log').map(e => e.text), off: job.off, queue: job.queue, picture: job.picture },
+      user: who.user && { name: who.user.name, email: who.user.email, image: who.user.image },
+      plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left),
+      downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, sites: !!a.plan.sites,
+      ...(full && who.user ? { payments: store.payments(who.id), payTo: pay ? null : number } : {}),
+      ...(who.admin ? { toCheck: store.toCheck() } : {}),
+    };
+  }
+
+  // The dashboard and the studio get their first data inside the page, so they show at once.
+  async function appPage(req, res, url, page) {
+    const who = await identify(req, res), next = url.searchParams.get('next');
+    const to = !who.user && !local && page === 'account' ? `/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`
+      : who.user && page === 'sign-in' ? (/^\/(?![/\\])/.test(next || '') ? next : '/account') : null;
+    if (to) { res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end(); }
+    const boot = { config: config(), me: await meOf(who, page === 'account') };
+    if (page !== 'sign-in') boot.projects = await listProjects(who);
+    if (page === 'account') boot.sites = sitesOf(who);
+    await sendPublic(req, res, path.join(PUBLIC, 'index.html'), { boot });
+  }
+
   async function api(req, res, url, [what, name, which]) {
-    if (what === 'config') return json(res, 200, { clerkKey: auth.key, payments: !!(pay || number), local });
+    if (what === 'config') return json(res, 200, config());
     if (what === 'jobs' && which !== 'cancel' && which !== 'skip') {
       const job = jobs.get(name);
       if (!job) throw refuse(404, 'Job not found');
@@ -270,26 +297,14 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     }
 
     const who = await identify(req, res);
-    if (what === 'me') {
-      const full = url.searchParams.has('full');
-      if (full) await retryUnclear(who);
-      const a = store.allowance(who), job = running(who);
-      return json(res, 200, {
-        job: job && { id: job.id, url: job.url, seconds: job.since ? Math.round((Date.now() - job.since) / 1000) : 0, log: job.log.filter(e => e.type === 'log').map(e => e.text), off: job.off, queue: job.queue, picture: job.picture },
-        user: who.user && { name: who.user.name, email: who.user.email, image: who.user.image },
-        plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left),
-        downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, sites: !!a.plan.sites,
-        ...(full && who.user ? { payments: store.payments(who.id), payTo: pay ? null : number } : {}),
-        ...(who.admin ? { toCheck: store.toCheck() } : {}),
-      });
-    }
+    if (what === 'me') return json(res, 200, await meOf(who, url.searchParams.has('full')));
     if (what === 'jobs' && req.method === 'POST') {
       const job = jobs.get(name);
       if (!job?.url || job.owner !== who.id) throw refuse(404, 'Job not found');
       if (which === 'skip') { job.skip(readSteps(await readJson(req))); return json(res, 200, { off: job.off }); }
       job.stop.abort(); return json(res, 200, { cancelled: true });
     }
-    if (what === 'sites') return json(res, 200, store.sites(who.id).map(s => { const n = live.get(s.id); if (!n && turns.has(s.id)) return { ...s, queue: lines.convert.place(turns.get(s.id)) }; return n ? { ...s, live: { url: n.url, off: n.off, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; }));
+    if (what === 'sites') return json(res, 200, sitesOf(who));
     if (what === 'site') return await siteApi(req, res, who, [name, which]);
     if (what === 'projects') return json(res, 200, await listProjects(who));
     if (what === 'convert' && req.method === 'POST') {
@@ -396,6 +411,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (req.method !== 'GET' && !origins.includes(req.headers.origin)) return json(res, 403, { error: 'Forbidden' });
       const url = new URL(req.url, 'http://localhost'), parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
       if (parts[0] === 'api') return await api(req, res, url, parts.slice(1));
+      if (parts[0] === 'auth') { if (!await auth.handle?.(req, res, url)) json(res, 404, { error: 'Not found' }); return; }
+      if (APP_PAGES.includes(parts[0])) return await appPage(req, res, url, parts[0]);
       if (parts[0] === 'view' || (local && parts[0] === 'output')) {
         const view = parts[0] === 'view', name = parts[view ? 2 : 1], rel = parts.slice(view ? 3 : 2).join('/') || 'index.html';
         const level = view ? checkPass(parts[1], name) : 'f', dir = level && folder(name);

@@ -39,7 +39,7 @@ const store = openStore(path.join(tmp, 'test.db'), () => clock);
 const asked = [], skipped = []; // what the converter was told to leave out
 const app = createApp({
   port: PORT, appUrl: HOME, output, store, secret: 'test', pay, recheck: async n => JSON.parse(fs.readFileSync(path.join(output, n, 'report/result.json'))),
-  auth: { key: null, user: async req => people[/test_user=(\w+)/.exec(req.headers.cookie || '')?.[1]] || null },
+  auth: { on: false, user: async req => people[/test_user=(\w+)/.exec(req.headers.cookie || '')?.[1]] || null },
   findPages: async (url, { signal }) => (slow && await new Promise(r => setTimeout(r, slow)), signal.aborted) ? Promise.reject(new Error('replaced')) : ({ url, title: 'Example', limit: 50, pages: [url, `${url}about`, `${url}bad`, `${url}contact`].map((u, i) => ({ url: u, similar: i === 3 ? [`${url}shop/a`, `${url}shop/b`] : [] })) }),
   convert: async (url, log, show, signal, options, skipper) => { asked.push(options); log('Opening the page in Chrome'); log('Reading the page at 768px'); log('Comparing with the original'); log('Match: 1920px 99.9%, 1440px 99.8%, 768px 99.1%, 390px 98.7%'); show(PIC, 'Rebuilt page', 1440); if (slow) await new Promise((r, no) => { setTimeout(r, slow); skipper?.addEventListener('skip', e => { skipped.push(...e.detail); if (e.detail.includes('check')) r(); }); signal?.addEventListener('abort', () => no(new Error('closed'))); }); if (broken || url.endsWith('/bad')) throw new Error('The page did not open'); return design(`design-${++made}`, url); },
 });
@@ -152,7 +152,7 @@ check('another host name is refused', (await new Promise(ok => http.get({ port: 
 
 // ---------- Payments by hand: Send Money, then the owner approves
 people.dina = { id: 'user_dina', name: 'Dina Test', email: 'dina@example.com', image: '', admin: false };
-const HAND = `http://localhost:${PORT + 1}`, hand = createApp({ port: PORT + 1, appUrl: HAND, output, store, secret: 'test', pay: null, number: '01700000000', recheck: async () => {}, auth: { key: null, user: async req => people[/test_user=(\w+)/.exec(req.headers.cookie || '')?.[1]] || null }, findPages: async () => {}, convert: async () => {} });
+const HAND = `http://localhost:${PORT + 1}`, hand = createApp({ port: PORT + 1, appUrl: HAND, output, store, secret: 'test', pay: null, number: '01700000000', recheck: async () => {}, auth: { on: false, user: async req => people[/test_user=(\w+)/.exec(req.headers.cookie || '')?.[1]] || null }, findPages: async () => {}, convert: async () => {} });
 await new Promise(r => hand.listen(PORT + 1, '127.0.0.1', r));
 const by = async (who, method, u, body) => { const r = await fetch(HAND + u, { method, headers: { origin: HAND, cookie: `test_user=${who}` }, body: body && JSON.stringify(body) }); return { status: r.status, data: await r.json() }; };
 const good = { sender: '+8801711-111111', trx: '9c71a2b3de' };
@@ -186,7 +186,11 @@ check('a transaction that was approved once cannot be approved again', (await by
 {
   const get = (u, h) => fetch(HOME + u, { headers: h }), rule = r => r.headers.get('cache-control'), home = await get('/'), html = await home.text(), link = /\/landing\/css\/recode\.css\?v=\w+/.exec(html)?.[0], hashed = /\/assets\/index-[\w-]+\.js/.exec(await (await get('/account')).text())[0];
   check('public files can be kept for a year, and a changed file gets a new address', link && rule(await get(link)).includes('immutable') && rule(await get(hashed)).includes('immutable') && !rule(await get('/landing/css/recode.css?v=old')).includes('immutable'));
-  check('pages are asked for again, and an unchanged one is not sent twice', rule(home).includes('max-age=0') && rule(await get('/account')) === 'no-cache' && (await get('/', { 'if-none-match': home.headers.get('etag') })).status === 304 && (await get('/account', { 'if-none-match': (await get('/account')).headers.get('etag') })).status === 304);
+  check('pages are asked for again, and an unchanged one is not sent twice', rule(home).includes('max-age=0') && (await get('/', { 'if-none-match': home.headers.get('etag') })).status === 304);
+  const app = await get('/account', { cookie: 'test_user=ana' }), page = await app.text();
+  check('the dashboard comes with its data and is never kept', rule(app) === 'no-store' && !app.headers.get('etag') && page.includes('window.__BOOT__') && page.includes('"projects"'));
+  const away = await fetch(HOME + '/account/designs', { redirect: 'manual' });
+  check('a visitor is sent to sign in by the server', away.status === 302 && away.headers.get('location') === '/sign-in?next=%2Faccount%2Fdesigns');
   const a = visitor('ana'), one = (await (await a.get('/api/projects')).json())[0], private_ = await Promise.all(['/api/me', '/api/projects', '/api/trash', `/api/files/${one.name}/html`, `${one.base}index.html`, '/nothing.css'].map(u => a.get(u)));
   check('accounts, designs and errors are never kept', private_.every(r => rule(r) === 'no-store'));
   check('files outside the website stay closed', (await get('/..%2f.env')).status === 404 && (await get('/%2e%2e/%2e%2e/.env')).status === 404 && (await get('/landing')).status === 404);
@@ -240,7 +244,7 @@ await p.click('button:has-text("style.css")'); await p.waitForSelector('text=Con
 await p.click('button:has-text("index.html")'); await p.click('a:has-text("ZIP")'); await p.waitForSelector('dialog[open]'); await snap(p, 'gate-signin');
 await p.click('[aria-label=Close]');
 await p.goto(`${HOME}/account?plan=plus`); await p.waitForURL('**/sign-in?next=*'); check('choosing a plan asks a guest to sign in, then returns to it', decodeURIComponent(p.url()).endsWith('/account?plan=plus')); await p.waitForTimeout(300); await snap(p, 'sign-in');
-await p.click('text=Continue with Google'); await p.waitForSelector('[role=alert]'); check('without Clerk keys the button says so', (await p.textContent('[role=alert]')).includes('not connected yet'));
+await p.click('text=Continue with Google'); await p.waitForSelector('[role=alert]'); check('without Google keys the button says so', (await p.textContent('[role=alert]')).includes('not connected yet'));
 
 p = await browse('cara'); { await p.goto(`${HOME}/studio`); await p.waitForURL('**/account'); await p.fill('#site-url', 'example.com'); await p.click('button:has-text("Build page")'); await p.waitForSelector('text=Your page is ready'); } older('user_cara'); older('user_cara'); await snap(p, 'page-ready'); await p.click('text=Open in studio'); await p.waitForSelector('text=Full report');
 check('signed in, the live preview has its CSS', await (async () => { await p.waitForTimeout(700); return (await p.frames()[1].evaluate(() => getComputedStyle(document.querySelector('h1')).color)) === 'rgb(1, 2, 3)'; })()); await snap(p, 'studio-free');

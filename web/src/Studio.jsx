@@ -13,7 +13,7 @@ import 'codemirror/addon/search/searchcursor';
 import 'codemirror/addon/search/search';
 import { api, getProjects, runJob } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { getConfig, getMe } from '@/lib/account';
+import { fromPage, getConfig, getMe } from '@/lib/account';
 import { useMotionChoice } from '@/lib/motion';
 import Brand from './Brand.jsx';
 import { AccountMenu, button, Gate, GateText, LangSwitch, Waiting } from './ui.jsx';
@@ -109,7 +109,7 @@ export default function Studio() {
   const [me, setMe] = useState(null), [local, setLocal] = useState(false), [gate, setGate] = useState(null), [failed, setFailed] = useState(false);
   const host_ = useRef(null), editor = useRef(null), saved = useRef({}), started = useRef(false), saveRef = useRef(null);
 
-  const refresh = useCallback(async () => { const [m, list] = await Promise.all([getMe(), getProjects()]); setMe(m); setProjects(list); return [list, m]; }, []);
+  const refresh = useCallback(async () => { const first = [fromPage('me'), fromPage('projects')], [m, list] = first.every(Boolean) ? first : await Promise.all([getMe(), getProjects()]); setMe(m); setProjects(list); return [list, m]; }, []);
   // A refusal that an account or a plan would solve opens the window that offers it.
   const fail = useCallback((e, text = e.message) => (e.reason ? setGate({ reason: e.reason, text: e.message }) : setNote({ error: true, text })), []);
   const open = useCallback(async p => {

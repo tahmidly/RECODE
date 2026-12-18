@@ -3,7 +3,7 @@
 import { fork } from 'node:child_process';
 import os from 'node:os';
 
-const SECRET = /^(CLERK|BKASH)_/;
+const SECRET = /^(CLERK|BKASH|GOOGLE)_/;
 export const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !SECRET.test(k)));
 
 function apart(task, args, { log = () => {}, show = () => {}, signal, skipper } = {}) {

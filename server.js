@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createApp } from './src/app.js';
-import { clerkAuth } from './src/auth.js';
+import { googleAuth } from './src/google.js';
 import { bkashPay } from './src/bkash.js';
 import { openStore } from './src/store.js';
 import { convert, recheck } from './src/build.js';
@@ -19,10 +19,11 @@ const data = env.DATA_DIR || path.join(ROOT, 'data'), secretFile = path.join(dat
 fs.mkdirSync(data, { recursive: true });
 if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, randomBytes(32).toString('hex'), { mode: 0o600 });
 
-const auth = clerkAuth({ secretKey: env.CLERK_SECRET_KEY, publishableKey: env.CLERK_PUBLISHABLE_KEY, appUrl, parties: [...new Set([new URL(appUrl).origin, `http://localhost:${PORT}`])], adminEmail: env.ADMIN_EMAIL });
+const store = openStore(path.join(data, 'recode.db'));
+const auth = googleAuth({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, appUrl, adminEmail: env.ADMIN_EMAIL, store });
 const pay = bkashPay({ mode: env.BKASH_MODE || 'sandbox', username: env.BKASH_USERNAME, password: env.BKASH_PASSWORD, appKey: env.BKASH_APP_KEY, appSecret: env.BKASH_APP_SECRET });
 const number = /^01[3-9]\d{8}$/.test(env.BKASH_NUMBER || '') ? env.BKASH_NUMBER : null; // used while there are no merchant keys
-const server = createApp({ port: PORT, appUrl, output: OUTPUT, store: openStore(path.join(data, 'recode.db')), auth, pay, number, secret: fs.readFileSync(secretFile, 'utf8'), convert, recheck, findPages, local });
+const server = createApp({ port: PORT, appUrl, output: OUTPUT, store, auth, pay, number, secret: fs.readFileSync(secretFile, 'utf8'), convert, recheck, findPages, local });
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. Start with another one, for example: $env:PORT=4700; npm start` : e.message); process.exit(1); });
-const state = local ? 'Local mode: no sign-in, no limits' : `Google sign-in: ${auth.key ? 'on' : 'off, add the Clerk keys to .env'} | bKash: ${pay ? pay.mode : number ? `Send Money to ${number}, you approve each payment` : 'off, add BKASH_NUMBER or the merchant keys to .env'}`;
+const state = local ? 'Local mode: no sign-in, no limits' : `Google sign-in: ${auth.on ? 'on' : 'off, add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env'} | bKash: ${pay ? pay.mode : number ? `Send Money to ${number}, you approve each payment` : 'off, add BKASH_NUMBER or the merchant keys to .env'}`;
 server.listen(PORT, HOST, () => console.log(`RECODE is running at ${appUrl}\n${state}`));

@@ -10,11 +10,11 @@
     "test": "node test/run.js",
     "start:local": "node --disable-warning=ExperimentalWarning server.js --local",
     "test:accounts": "node test/accounts.mjs",
+    "test:google": "node test/google.mjs",
     "lint": "node web/node_modules/oxlint/bin/oxlint",
     "test:lang": "node test/lang.mjs"
   },
   "dependencies": {
-    "@clerk/backend": "^3.39.0",
     "fflate": "^0.8.4",
     "pixelmatch": "^8.0.0",
     "playwright-core": "^1.66.0",

@@ -1,28 +1,20 @@
-// Who is signed in. Shared by the landing page and the app. Clerk is only loaded when it is needed.
-let config = null, clerk = null;
+// Who is signed in. Shared by the landing page and the app. Sign-in goes straight to Google through this server.
+let config = null;
+
+// The dashboard and the studio get their first data inside the page. Each part can be taken once.
+const boot = typeof window !== 'undefined' && window.__BOOT__ ? window.__BOOT__ : {};
+export const fromPage = key => { const value = boot[key]; delete boot[key]; return value; };
+if (boot.config) config = Promise.resolve(boot.config);
 
 export const getConfig = () => (config ||= fetch('/api/config').then(r => r.json()).catch(e => { config = null; throw e; }));
 
-function loadClerk() {
-  return (clerk ||= (async () => {
-    const { clerkKey } = await getConfig();
-    if (!clerkKey) throw new Error('Google sign-in is not connected yet. Add the Clerk keys to the .env file.');
-    const { Clerk } = await import('@clerk/clerk-js');
-    const c = new Clerk(clerkKey);
-    await c.load({ signInUrl: '/sign-in', signUpUrl: '/sign-in', afterSignOutUrl: '/' });
-    return c;
-  })().catch(e => { clerk = null; throw e; }));
-}
-
-// Clerk's session cookie lives for a minute. This renews it before the server is asked.
-const maybeSignedIn = () => /(^|;\s*)__client_uat\w*=[1-9]/.test(document.cookie);
-export async function freshen() {
-  if (!clerk && !maybeSignedIn()) return;
-  try { const c = await loadClerk(); await c.session?.getToken(); } catch { /* the server then treats this visit as signed out */ }
+// Name and picture of the person who signed in on this browser, known before anything is loaded
+export function knownPerson() {
+  const raw = /(?:^|;\s*)recode_who=([^;]+)/.exec(document.cookie)?.[1];
+  try { return raw ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))) : null; } catch { return null; }
 }
 
 export async function getMe(full = false) {
-  await freshen();
   const res = await fetch(`/api/me${full ? '?full' : ''}`);
   if (!res.ok) throw new Error('Could not load your account');
   return res.json();
@@ -32,15 +24,14 @@ export async function getMe(full = false) {
 export const safeNext = (value, fallback = '/account') => { try { const u = new URL(value, location.origin); return value && u.origin === location.origin ? u.pathname + u.search + u.hash : fallback; } catch { return fallback; } };
 
 export async function signInWithGoogle(next) {
-  const c = await loadClerk();
-  if (c.user) { location.href = next; return; }
-  await c.client.signIn.authenticateWithRedirect({ strategy: 'oauth_google', redirectUrl: '/sso-callback', redirectUrlComplete: next });
+  const { google } = await getConfig();
+  if (!google) throw new Error('Google sign-in is not connected yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the .env file.');
+  location.href = `/auth/google?next=${encodeURIComponent(safeNext(next))}`;
 }
-export async function finishSignIn() {
-  const c = await loadClerk();
-  await c.handleRedirectCallback({ signInFallbackRedirectUrl: '/account', signUpFallbackRedirectUrl: '/account' }, to => { location.href = to; return Promise.resolve(); });
+export async function signOut() {
+  await fetch('/auth/sign-out', { method: 'POST' }).catch(() => {});
+  location.href = '/';
 }
-export async function signOut() { const c = await loadClerk(); await c.signOut({ redirectUrl: '/' }); }
 
 export const initials = name => (name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 export const leftText = me => (me.left === null ? 'No limits' : `${me.left} of ${me.designs} design${me.designs === 1 ? '' : 's'} left`);

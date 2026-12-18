@@ -26,14 +26,16 @@ export function createStatic(root) {
     return html.replace(LINK, (all, a, url, b) => (found.get(url) ? `${a}${url}?v=${found.get(url)}${b}` : all));
   }
   // file is already known to be inside root. Answers false when it does not exist.
-  return async function send(req, res, file, { version, landing } = {}) {
+  // boot: what the app needs first, put into the page so it can show at once without asking the server again.
+  return async function send(req, res, file, { version, landing, boot } = {}) {
     let body, tag, keep;
     try {
       if (file.endsWith('.html')) { body = await page(file); tag = createHash('sha1').update(body).digest('hex').slice(0, 16); keep = landing ? LANDING : ASK; }
       // An address with the mark of an older file must not keep the new content for a year.
       else { tag = await markOf(file); keep = HASHED.test(file) || version === tag ? YEAR : HOUR; }
-      const headers = { 'cache-control': keep, etag: `W/"${tag}"` };
-      if (req.headers['if-none-match']?.includes(`"${tag}"`)) { res.writeHead(304, headers); res.end(); return true; }
+      if (boot) { body = body.replace('</head>', () => `<script>window.__BOOT__=${JSON.stringify(boot).replace(/</g, '\\u003c')}</script></head>`); tag = null; keep = 'no-store'; }
+      const headers = { 'cache-control': keep, ...(tag ? { etag: `W/"${tag}"` } : {}) };
+      if (tag && req.headers['if-none-match']?.includes(`"${tag}"`)) { res.writeHead(304, headers); res.end(); return true; }
       body ??= await fs.readFile(file);
       const type = file.endsWith('.js') ? 'text/javascript' : mime(file);
       res.writeHead(200, { ...headers, 'content-type': /text/.test(type) ? `${type}; charset=utf-8` : type, 'content-length': Buffer.byteLength(body), 'x-content-type-options': 'nosniff' });

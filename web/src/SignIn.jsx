@@ -1,41 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import { finishSignIn, getMe, safeNext } from '@/lib/account';
+import { safeNext } from '@/lib/account';
 import Brand from './Brand.jsx';
-import { GoogleButton, LangSwitch, Waiting } from './ui.jsx';
+import { GoogleButton, LangSwitch } from './ui.jsx';
 
-function Frame({ children }) {
+// What went wrong, as Google or this server sent it back
+const PROBLEMS = {
+  cancelled: 'Sign-in was cancelled. Try again when you are ready.',
+  expired: 'The sign-in took too long. Try again.',
+  google: 'Google did not confirm the sign-in. Try again.',
+  email: 'This Google account has no confirmed email address.',
+  off: 'Google sign-in is not connected yet.',
+};
+
+export function SignIn() {
+  const query = new URLSearchParams(location.search), next = safeNext(query.get('next')), problem = PROBLEMS[query.get('error')];
   return (
     <div className="glow flex min-h-screen flex-col">
       <header className="flex h-20 items-center justify-between px-5"><Brand /><LangSwitch /></header>
-      <main className="grid flex-1 place-items-center px-5 pb-28"><div className="w-full max-w-[380px]">{children}</div></main>
+      <main className="grid flex-1 place-items-center px-5 pb-28">
+        <div className="w-full max-w-[400px] rounded-3xl border border-line bg-panel/70 p-7 sm:p-9">
+          <img src="/brand/recode-mark.svg" alt="" className="size-11" />
+          <h1 className="mt-6 text-3xl font-medium tracking-tight">Sign in to RECODE</h1>
+          <p className="mt-2 text-muted">Use your Google account. There is no password to remember.</p>
+          {problem && <p role="alert" className="mt-5 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">{problem}</p>}
+          <GoogleButton next={next} className="mt-7" />
+          <ul className="mt-7 space-y-3 border-t border-line pt-6 text-sm text-muted">
+            {['1 free design', 'HTML and CSS you can edit', 'Your designs stay in your account'].map(t => <li key={t} className="flex items-center gap-3"><Check className="size-4 shrink-0 text-green" aria-hidden="true" />{t}</li>)}
+          </ul>
+        </div>
+      </main>
     </div>
-  );
-}
-
-export function SignIn() {
-  const next = safeNext(new URLSearchParams(location.search).get('next'));
-  useEffect(() => { getMe().then(me => { if (me.user) location.replace(next); }).catch(() => {}); }, [next]);
-  return (
-    <Frame>
-      <h1 className="text-3xl font-medium tracking-tight">Sign in to RECODE</h1>
-      <ul className="my-7 divide-y divide-line border-y border-line">
-        {['1 design', 'HTML and CSS you can edit', '1 ZIP download'].map(t => <li key={t} className="flex items-center gap-3 py-3.5"><Check className="size-4 text-green" aria-hidden="true" />{t}</li>)}
-      </ul>
-      <GoogleButton next={next} />
-    </Frame>
-  );
-}
-
-// Google sends people back here. Clerk finishes the sign-in and moves on.
-export function SignInCallback() {
-  const [error, setError] = useState(''), started = useRef(false);
-  useEffect(() => { if (started.current) return; started.current = true; finishSignIn().catch(e => setError(e.errors?.[0]?.longMessage || e.message)); }, []);
-  return (
-    <Frame>
-      {error
-        ? <><h1 className="text-2xl font-semibold tracking-tight">Sign-in did not work</h1><p role="alert" className="mt-2 mb-6 text-sm text-muted">{error}</p><GoogleButton next="/account" /></>
-        : <Waiting text="Signing you in" />}
-    </Frame>
   );
 }

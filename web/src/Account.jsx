@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, CreditCard, LayoutGrid, LoaderCircle, LogOut, Plus, Receipt, User } from 'lucide-react';
 import { api, getProjects } from '@/lib/api';
-import { getConfig, getMe, leftText, signOut } from '@/lib/account';
+import { fromPage, getConfig, getMe, leftText, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
 import Brand from './Brand.jsx';
 import { AccountMenu, Avatar, box, button, day, Gate, LangSwitch, Waiting } from './ui.jsx';
@@ -126,14 +126,16 @@ const HEAD = { '': 'New build', designs: 'Designs', plans: 'Plan', sales: 'Payme
 export default function Account() {
   const [query] = useState(() => new URLSearchParams(location.search)), chosen = query.get('plan'), payment = PAYMENT[query.get('payment')];
   const [place, setPlace] = useState(readPlace), [notice, setNotice] = useState(!!payment), title = useRef(null);
-  const [me, setMe] = useState(null), [projects, setProjects] = useState(null), [sites, setSites] = useState(null), [config, setConfig] = useState({}), [error, setError] = useState(''), [gate, setGate] = useState(null);
+  // The page already holds the first data, so nothing has to wait for the server.
+  const [me, setMe] = useState(() => fromPage('me') || null), [projects, setProjects] = useState(() => fromPage('projects') || null), [sites, setSites] = useState(() => fromPage('sites') || null), [config, setConfig] = useState(() => fromPage('config') || {}), [error, setError] = useState(''), [gate, setGate] = useState(null);
   useEffect(() => {
+    if (me?.user && projects && sites) return;
     (async () => {
       const m = await getMe(true);
       if (!m.user) { location.replace(`/sign-in?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`); return; }
       setConfig(await getConfig()); setMe(m); await reload();
     })().catch(e => setError(e.message));
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- only the first time
   const readSites = async () => (await api('/api/sites')).json();
   async function reload() { const [m, list, all] = await Promise.all([getMe(true), getProjects(), readSites()]); setMe(m); setProjects(list); setSites(all); return all; }
   // Coming back to this tab shows what another tab started or finished.

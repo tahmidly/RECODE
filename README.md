@@ -28,7 +28,7 @@ Premium can build a whole website: `src/site.js` finds the pages and shows pages
 Limits and prices are in `src/plans.js`. The prices shown on the pages are in `web/public/landing/index.html` and `web/src/Account.jsx`.
 
 1. Copy `.env.example` to `.env`.
-2. Clerk: make an app at https://dashboard.clerk.com, switch on Google, copy both API keys into `.env`.
+2. Google sign-in: at https://console.cloud.google.com make a project, then in Google Auth Platform fill in Branding, choose External under Audience and publish the app, and add a Client of the type Web application. Its allowed redirect address is `<APP_URL>/auth/google/callback` (also `http://localhost:4600/auth/google/callback` for your computer). Put the client id and secret in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Sign-in goes straight from this server to Google: no other service, and the session stays in RECODE's own database.
 3. Put your own Google address in `ADMIN_EMAIL`, or several separated by commas. Those accounts get the Owner plan, with no limits. Folders made with `cli.js` or in local mode belong to no account and only show with `npm run start:local`.
 4. bKash: put your number in `BKASH_NUMBER`. Customers use Send Money and enter the transaction ID, and you approve it under **Payments** (only the owner sees that page). With merchant keys in `.env` payments become automatic. Keep `BKASH_MODE=sandbox` until a test payment works, then change it to `live`.
 5. Restart with `npm start`. The first lines say what is switched on.
@@ -103,7 +103,7 @@ Results are kept in `output/`. Converting the same URL again makes a new folder,
 | `src/build.js` | Runs each build in its own process |
 | `server.js`, `src/app.js` | The web server and its rules |
 | `src/plans.js`, `src/store.js` | Limits and prices, the database |
-| `src/auth.js`, `src/bkash.js` | Google sign-in through Clerk, bKash payments |
+| `src/google.js`, `src/bkash.js` | Google sign-in, bKash payments |
 | `web/` | Landing page (plain HTML in `web/public/landing/`) and studio (React, Tailwind). After a change run `npm run build` in `web/` |
 | `public/` | Built from `web/`, do not edit by hand |
 
