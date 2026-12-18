@@ -82,6 +82,7 @@ export function SignIn() {
 
             <div className="my-6 flex items-center gap-4 text-xs text-muted"><span className="h-px flex-1 bg-line" />Or continue with<span className="h-px flex-1 bg-line" /></div>
             <GoogleButton next={next} />
+            <p className="mt-6 flex gap-5 text-xs text-muted"><a href="/terms" className="hover:text-ink">Terms of use</a><a href="/privacy" className="hover:text-ink">Privacy policy</a></p>
           </div>
         </div>
       </main>

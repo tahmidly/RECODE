@@ -421,7 +421,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
         return file ? await sendFile(res, file, { 'content-security-policy': 'sandbox allow-scripts', 'access-control-allow-origin': 'null', 'referrer-policy': 'no-referrer' }) : json(res, 404, { error: 'Not found' });
       }
       // Built by web/: the landing page is plain HTML, the other pages are the app.
-      const file = inside(PUBLIC, !parts.length ? 'landing/index.html' : APP_PAGES.includes(parts[0]) ? 'index.html' : parts.join('/'));
+      const LEGAL = { privacy: 'legal/privacy.html', terms: 'legal/terms.html' };
+      const file = inside(PUBLIC, !parts.length ? 'landing/index.html' : parts.length === 1 && LEGAL[parts[0]] ? LEGAL[parts[0]] : APP_PAGES.includes(parts[0]) ? 'index.html' : parts.join('/'));
       if (!file || !await sendPublic(req, res, file, { version: url.searchParams.get('v'), landing: !parts.length })) json(res, 404, { error: 'Not found' });
       return;
     } catch (e) {

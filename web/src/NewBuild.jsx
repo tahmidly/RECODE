@@ -72,7 +72,17 @@ export default function NewBuild({ me, onSite, onPage, plans }) {
           </fieldset>
           <div className="flex gap-2 max-sm:[&>*]:flex-1 max-sm:[&>*]:justify-center sm:mr-auto">
             <button type="button" onClick={() => setChoosing(true)} className={choice}><SlidersHorizontal aria-hidden="true" />Customize{off > 0 && !fast && <span className="text-green">{`${off} off`}</span>}</button>
-            <label className={cn(choice, 'has-focus-visible:outline-2 has-focus-visible:outline-green')}><Zap className={fast ? 'text-green' : undefined} aria-hidden="true" />Make it fast<input type="checkbox" role="switch" checked={fast} onChange={() => choose(fill(fast))} className="sr-only" /><Switch on={fast} /></label>
+            {/* Pointing at the switch, or reaching it with the keyboard, shows what fast mode leaves out. */}
+            <div className="group relative">
+              <label className={cn(choice, 'has-focus-visible:outline-2 has-focus-visible:outline-green')}><Zap className={fast ? 'text-green' : undefined} aria-hidden="true" />Make it fast<input type="checkbox" role="switch" aria-describedby="fast-tip" checked={fast} onChange={() => choose(fill(fast))} className="sr-only" /><Switch on={fast} /></label>
+              <div id="fast-tip" role="tooltip" className="pointer-events-none invisible absolute max-sm:hidden top-full left-0 z-30 mt-2 w-72 rounded-xl border border-line bg-panel p-4 text-sm opacity-0 shadow-[0_20px_50px_-20px_#000] transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                <p className="font-medium">Fast mode skips</p>
+                <ul className="mt-2.5 space-y-2">
+                  {OPTIONS.map(([id, name, hint, Icon]) => <li key={id} className="flex gap-2.5"><Icon className="mt-0.5 size-4 shrink-0 text-green" aria-hidden="true" /><span><span className="block">{name}</span><span className="block text-xs text-muted">{hint}</span></span></li>)}
+                </ul>
+                <p className="mt-3 border-t border-line pt-3 text-xs text-muted">About 5 times faster. The page itself is still built.</p>
+              </div>
+            </div>
           </div>
           {full
             ? <button type="button" onClick={plans} className="btn-green h-12 rounded-xl px-7 font-medium">See plans</button>
