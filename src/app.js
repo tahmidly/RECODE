@@ -313,7 +313,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (!who.panel) throw refuse(404, 'Not found');
     if (req.method === 'GET' && part === 'overview') {
       const users = store.admin.users();
-      const building = [...jobs.values()].filter(j => j.url && !j.done).map(j => ({ url: j.url, seconds: j.since ? Math.round((Date.now() - j.since) / 1000) : null, queue: j.since ? null : j.queue ?? null, owner: users.find(u => u.id === j.owner)?.name || 'Guest' }));
+      const building = [...jobs.values()].filter(j => j.url && !j.done).map(j => ({ url: j.url, seconds: j.since ? Math.round((Date.now() - j.since) / 1000) : null, queue: j.since ? null : j.queue ?? null, log: j.since ? j.log.filter(e => e.type === 'log').map(e => e.text).slice(-120) : [], off: j.off || [], owner: users.find(u => u.id === j.owner)?.name || 'Guest' }));
       return json(res, 200, { ...store.admin.overview(Date.now() - SHOWN_DAYS * 864e5), days: SHOWN_DAYS, building, newest: users.slice(0, 5).map(withOwner), latest: await Promise.all(store.admin.designs(40).filter(d => !d.deleted).slice(0, 6).map(designFacts)) });
     }
     if (req.method === 'GET' && part === 'report') {

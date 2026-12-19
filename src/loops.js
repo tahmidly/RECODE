@@ -70,15 +70,17 @@ export async function captureMotion(page, data, wanted = () => true) {
   for (const [id, y] of found) {
     if (!wanted()) break;
     await page.evaluate(y => scrollTo({ top: y, behavior: 'instant' }), y);
-    const samples = await page.evaluate(async ({ id, MOVING }) => {
+    const { out: samples, copies } = await page.evaluate(async ({ id, MOVING }) => {
       const e = document.querySelector(`[data-rc-id="${id}"]`), out = [], start = performance.now();
       while (performance.now() - start < 7000) {
         await new Promise(r => requestAnimationFrame(r));
         out.push({ t: performance.now() - start, v: MOVING.map(p => e.style.getPropertyValue(p)) });
       }
-      return out;
+      // A ticker strip holds the same words two or more times, so it can wrap round without a gap.
+      const kids = [...e.children], same = kids.length > 1 && kids.every(k => k.textContent === kids[0].textContent && Math.abs(k.offsetWidth - kids[0].offsetWidth) < 2);
+      return { out, copies: same && kids[0].textContent.trim() ? kids.length : 0 };
     }, { id, MOVING });
-    const frames = motionFrames(samples);
+    const frames = motionFrames(samples, copies);
     if (!frames) continue;
     const name = `motion-${++n}`, e = data.nodes[id].entries[''] ||= {};
     data.keyframes[name] = frames.list.map(f => ({ key: `${f.at}%`, decls: f.decls }));
@@ -93,7 +95,7 @@ export async function captureMotion(page, data, wanted = () => true) {
 
 // Turns the recorded values into keyframes. It loops from the point where the motion comes back to how it started;
 // with no such point it plays forward and back, so there is no jump.
-function motionFrames(samples) {
+function motionFrames(samples, copies = 0) {
   if (samples.length < 20) return null;
   const props = MOVING.map((p, i) => i).filter(i => samples.some(s => s.v[i] !== samples[0].v[i]));
   if (!props.length) return null;
@@ -109,12 +111,39 @@ function motionFrames(samples) {
   const rising = (i, k) => Math.sign(all[Math.min(i + 1, all.length - 1)][k] - all[i][k]);
   let end = -1;
   for (let i = Math.floor(all.length / 4); i < all.length; i++) if (gap(all[i], all[0]) < 0.05 && all[0].every((x, k) => rising(i, k) === rising(0, k) || range[k] === 1)) { end = i; break; }
+  if (end < 0 && copies > 1) { const round = tickerRound(usable, props, all, copies); if (round) return round; }
   const span = end > 0 ? usable.slice(0, end + 1) : usable, total = span.at(-1).t - span[0].t;
   if (total < 300) return null;
   const step = Math.max(1, Math.floor(span.length / 60)), picked = span.filter((s, i) => i % step === 0 || i === span.length - 1);
   return {
     seconds: Math.round(total) / 1000, direction: end > 0 ? 'normal' : 'alternate',
     list: picked.map(s => ({ at: Math.round((s.t - span[0].t) / total * 10000) / 100, decls: props.map(i => ({ prop: MOVING[i], value: s.v[i], important: false })) })),
+  };
+}
+
+// A ticker strip of a few copies of the same words that a script slides one way at an even speed, and puts back by one
+// copy when it has moved that far (a marquee). The few seconds watched show only a stretch of the round, which played
+// forward and back would rock to and fro. So the whole round is worked out from the speed: the strip slides until it has
+// moved by one copy (100% / copies of its own width), and starts over from the other end, as on the original.
+function tickerRound(usable, props, all, copies) {
+  const W = 100 / copies, moving = all[0].map((_, k) => k).filter(k => all.some(v => Math.abs(v[k] - all[0][k]) > 1e-6));
+  if (props.length !== 1 || moving.length !== 1) return null;
+  const k = moving[0], value = usable[0].v[props[0]], hit = [...value.matchAll(NUMBER)][k];
+  if (!hit || value[hit.index + hit[0].length] !== '%' || !/translate/i.test(value.slice(0, hit.index))) return null;
+  // A wrap seen while watched is undone, so the stretch is one straight line.
+  const xs = [all[0][k]];
+  for (let i = 1; i < all.length; i++) { let d = all[i][k] - all[i - 1][k]; if (Math.abs(d) > W / 2) d -= Math.sign(d) * W; xs.push(xs[i - 1] + d); }
+  const ts = usable.map(s => s.t / 1000), n = xs.length, mt = ts.reduce((a, b) => a + b) / n, mx = xs.reduce((a, b) => a + b) / n;
+  const speed = ts.reduce((s, t, i) => s + (t - mt) * (xs[i] - mx), 0) / (ts.reduce((s, t) => s + (t - mt) ** 2, 0) || 1);
+  const off = Math.max(...xs.map((x, i) => Math.abs(mx + speed * (ts[i] - mt) - x)));
+  const x0 = all[0][k];
+  if (Math.abs(speed) < 0.05 || off > Math.max(0.3, Math.abs(speed) * 0.5) || x0 < -W - 0.01 || x0 > 0.01) return null;
+  const put = x => { let i = 0; return value.replace(NUMBER, m => (i++ === k ? String(Math.round(x * 10000) / 10000) : m)); };
+  const far = speed < 0 ? -W : 0, back = speed < 0 ? 0 : -W, f = Math.abs(far - x0) / W;
+  const points = f < 0.001 ? [[0, back], [1, far]] : f > 0.999 ? [[0, x0], [1, far]] : [[0, x0], [f, far], [f + 0.00001, back], [1, x0]];
+  return {
+    seconds: Math.round(W / Math.abs(speed) * 1000) / 1000, direction: 'normal',
+    list: points.map(([at, x]) => ({ at: Math.round(at * 100000) / 1000, decls: [{ prop: MOVING[props[0]], value: put(x), important: false }] })),
   };
 }
 

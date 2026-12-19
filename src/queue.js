@@ -3,12 +3,12 @@
 export function createQueue(atOnce = Math.max(1, Number(process.env.BUILDS_AT_ONCE) || 3)) {
   const list = [], times = []; let running = 0; // the ones that run have a start time ("since")
   const usual = () => (times.length ? times.reduce((a, b) => a + b, 0) / times.length : 120);
-  // How many are ahead of this one, and about how many seconds that takes
+  // Its number in the line (1: it starts next), and about how many seconds until it starts
   const place = item => {
     const at = list.indexOf(item); if (at < 0 || item.since) return { ahead: 0, wait: 0 };
     const waitingBefore = list.slice(0, at).filter(i => !i.since).length;
     const soonest = Math.min(...list.filter(i => i.since).map(i => Math.max(10, usual() - (Date.now() - i.since) / 1000)), usual());
-    return { ahead: at, wait: Math.round(soonest + Math.floor(waitingBefore / atOnce) * usual()) };
+    return { ahead: waitingBefore + 1, wait: Math.round(soonest + Math.floor(waitingBefore / atOnce) * usual()) };
   };
   const tell = () => { for (const item of list) item.onPlace?.(place(item)); };
   function next() {

@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { getMe, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
 import Brand from './Brand.jsx';
+import { progress } from './Building.jsx';
 import { Avatar, box, button, Confirm, day, Dialog, GoogleButton, Waiting } from './ui.jsx';
 import { Sales } from './Pay.jsx';
 
@@ -187,8 +188,17 @@ function Overview({ o, link }) {
               {o.building.map((b, i) => (
                 <li key={i} className="flex items-center gap-3 text-sm">
                   {b.seconds === null ? <span className="size-2 shrink-0 rounded-full bg-white/30" aria-hidden="true" /> : <LoaderCircle className="size-4 shrink-0 animate-spin text-green" aria-hidden="true" />}
-                  <span className="min-w-0 flex-1"><span translate="no" className="block truncate">{host(b.url)}</span><span className="block text-xs text-muted">{b.owner}</span></span>
-                  <span className="text-xs text-muted tabular-nums">{b.seconds === null ? `Waiting${b.queue?.ahead ? `, ${b.queue.ahead} ahead` : ''}` : `${Math.floor(b.seconds / 60)}:${String(b.seconds % 60).padStart(2, '0')}`}</span>
+                  <span className="min-w-0 flex-1">
+                    <span translate="no" className="block truncate">{host(b.url)}</span>
+                    <span className="block text-xs text-muted">{b.owner}</span>
+                    {b.seconds !== null && (() => { const p = progress(b.log || [], b.off); return (
+                      <span className="mt-1.5 block">
+                        <span className="block text-xs text-muted">Step {p.place} of {p.count}: {p.name}</span>
+                        <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full bg-green transition-[width] duration-700" style={{ width: `${Math.max(4, Math.round(p.part * 100))}%` }} /></span>
+                      </span>
+                    ); })()}
+                  </span>
+                  <span className="shrink-0 self-start text-xs text-muted tabular-nums">{b.seconds === null ? (b.queue?.ahead ? `#${b.queue.ahead} in line${b.queue.wait ? `, about ${Math.max(1, Math.round(b.queue.wait / 60))} min` : ''}` : 'Waiting') : `${Math.floor(b.seconds / 60)}:${String(b.seconds % 60).padStart(2, '0')}`}</span>
                 </li>
               ))}
             </ul>

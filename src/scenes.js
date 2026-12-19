@@ -150,6 +150,9 @@ export async function captureScenes(page, data, log, wanted = () => true) {
     if (!data.nodes[id] || owned.has(id)) continue;
     const k = inScene[id], s = found.scenes[k];
     const part = s ? y => (y + s.stick - s.top) / (s.H - s.h) : y => y / found.vh;
+    // Stops where the script pins the part or lets it go (a pinned section: position fixed, then back with a jump of its
+    // transform). Its numbers jump there too. Blended across the gap they would move it while it is still fixed.
+    const lets = stops.map((x, i) => i > 0 && ['position', 'display'].some(p => (x.values[id]?.[p] ?? '') !== (stops[i - 1].values[id]?.[p] ?? '')));
     for (const prop of new Set(stops.flatMap(x => Object.keys(x.values[id] || {})))) {
       const seen = stops.map(x => x.values[id]?.[prop] ?? '');
       if (seen.every(v => v === seen[0])) continue;
@@ -159,7 +162,10 @@ export async function captureScenes(page, data, log, wanted = () => true) {
       // What only bobs by itself, and does not change with the scroll beyond that, is left to the time recorders.
       if (same === roughly && seen.every(v => roughly(v, seen[0]))) continue;
       const item = track(seen, prop);
-      const steps = shorten(stops.map((x, i) => [Math.round(part(x.y) * 10000) / 10000, ...item.steps[i]]), !!item.value);
+      const steps = shorten(stops.flatMap((x, i) => {
+        const at = Math.round(part(x.y) * 10000) / 10000, row = [at, ...item.steps[i]];
+        return item.value && lets[i] ? [[Math.round((at - 0.001) * 10000) / 10000, ...item.steps[i - 1]], row] : [row];
+      }), !!item.value);
       const smooth = stops.filter(x => x.eased?.includes(id)).length >= 2;
       (s ? lists[k] : pageItems).push({ id: Number(id), prop, ...item, steps, ...(smooth && { smooth: true }) });
     }

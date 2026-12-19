@@ -89,7 +89,7 @@ export async function render(model, helper, { debug = false } = {}) {
   }
 
   // ---------- class names ----------
-  const wantsClass = new Set(model.behaviours.flatMap(b => b.scene ? [b.id, b.pin, ...b.items.map(i => i.id)] : b.page || b.spy || b.reveal || b.text || b.toTop ? b.items.map(i => i.id) : b.follow ? [b.id, b.area].filter(id => id !== null) : b.scrub ? [b.id] : [b.id]));
+  const wantsClass = new Set(model.behaviours.flatMap(b => b.scene ? [b.id, b.pin, ...b.items.map(i => i.id)] : b.page || b.spy || b.reveal || b.text || b.toTop ? b.items.map(i => i.id) : b.dismiss ? b.items.flatMap(i => [i.id, ...i.buttons]) : b.follow ? [b.id, b.area].filter(id => id !== null) : b.scrub ? [b.id] : [b.id]));
   for (const n of styled) for (const l of Object.values(n.own)) for (const x of l) if (x.up) { let e = n; for (let i = 0; i < x.up; i++) e = nodes[e.parent]; wantsClass.add(e.id); }
   const groups = new Map(); // key + role -> elements that share one class
   const keyScope = new Map();
@@ -293,7 +293,7 @@ ${html(nodes[model.body], '')}
 
 // The scroll behaviour seen on the original page, as a short plain script.
 function writeScript(model) {
-  const parts = [writeScrolling(model), writeMouse(model), writeReveal(model), writeText(model), writeScrub(model), writeFollow(model), writeToTop(model)].filter(Boolean).map(p => p.trimEnd());
+  const parts = [writeScrolling(model), writeMouse(model), writeReveal(model), writeText(model), writeScrub(model), writeFollow(model), writeToTop(model), writeDismiss(model)].filter(Boolean).map(p => p.trimEnd());
   return parts.length ? parts.join('\n\n') + '\n' : '';
 }
 
@@ -378,6 +378,30 @@ if (waitingForLine.length) {
   addEventListener('scroll', checkLines, { passive: true });
   requestAnimationFrame(checkLines);
 }
+`;
+}
+
+// Notices fixed to the screen that close when one of their buttons is pressed, as on the original.
+function writeDismiss({ behaviours, nodes, body }) {
+  const items = behaviours.filter(b => b.dismiss).flatMap(b => b.items).filter(i => nodes[i.id]?.cls?.length)
+    .map(i => ({ ...i, buttons: i.buttons.filter(id => nodes[id]?.cls?.length) })).filter(i => i.buttons.length);
+  if (!items.length) return '';
+  const find = locate(nodes, body);
+  return `// Notices fixed to the screen (a cookie banner) that close when one of their buttons is pressed, as on the original.
+// The choice is remembered on this page, so a closed notice stays closed.
+const notices = [
+${items.map(i => `  [${find(i.id)}, [${i.buttons.map(find).join(', ')}]],`).join('\n')}
+].filter(([notice]) => notice);
+
+notices.forEach(([notice, buttons], k) => {
+  const key = \`closed-notice-\${k}:\${location.pathname}\`;
+  try { if (localStorage.getItem(key)) notice.style.display = 'none'; } catch {}
+  for (const button of buttons) button?.addEventListener('click', event => {
+    event.preventDefault();
+    notice.style.display = 'none';
+    try { localStorage.setItem(key, '1'); } catch {}
+  });
+});
 `;
 }
 

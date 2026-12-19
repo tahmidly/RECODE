@@ -5,7 +5,7 @@ import { collectPage, collectComputed } from './collect.js';
 import { scrollShots } from './scrollcheck.js';
 import { captureScroll, captureFade, captureReducedMotion } from './scroll.js';
 import { captureScenes } from './scenes.js';
-import { captureHovers, findMouseVars, captureScrub, captureFollowers, captureToTop } from './hover.js';
+import { captureHovers, findMouseVars, captureScrub, captureFollowers, captureToTop, captureDismiss } from './hover.js';
 import { captureLoops, captureMotion, watchText } from './loops.js';
 import { remember, relabel, volatile, readWidth, findRanges, mergeWidths } from './widths.js';
 
@@ -50,10 +50,16 @@ export async function shoot(page, width) {
   // A full-page picture paints parts far below the screen at once. Images marked decoding="async" are left blank there
   // (only their box colour shows), though a visitor sees them, so they are drawn the plain way.
   await page.evaluate(() => document.querySelectorAll('img[decoding="async"]').forEach(i => { i.decoding = 'sync'; })).catch(() => {});
-  return page.screenshot({
-    fullPage: true, animations: 'disabled', caret: 'hide', timeout: 120000, // tall pages on a busy server
-    clip: { x: 0, y: 0, width, height: Math.min(height, MAX_HEIGHT) },
-  });
+  // Chrome gives the page a tiny screen for a moment while it takes a full-page picture. A part hidden on very small
+  // screens ("max-width: 370px") comes back after it and plays its entrance again, so it is caught invisible, on the
+  // original or the copy alike. Every entrance that starts then jumps to its end, as Playwright already does with the rest.
+  await page.evaluate(() => { const s = document.createElement('style'); s.id = '__rc-shot'; s.textContent = '*, *::before, *::after { animation-delay: -99999s !important; }'; document.documentElement.append(s); }).catch(() => {});
+  try {
+    return await page.screenshot({
+      fullPage: true, animations: 'disabled', caret: 'hide', timeout: 120000, // tall pages on a busy server
+      clip: { x: 0, y: 0, width, height: Math.min(height, MAX_HEIGHT) },
+    });
+  } finally { await page.evaluate(() => document.getElementById('__rc-shot')?.remove()).catch(() => {}); }
 }
 
 // Scroll through the page so lazy images and reveal effects finish, then go back to the top.
@@ -358,6 +364,8 @@ async function run(context, url, log, show, want) {
   await setWidth(page, 1440);
   await relabel(page);
   if (want('motion')) await captureReducedMotion(page, data).catch(() => {});
+  // Last, as it presses buttons on the original: notices that close when pressed (a cookie banner).
+  if (want('effects')) await captureDismiss(page, data).catch(() => {});
   await Promise.all(pending);
   data.wasLoaded = u => files.has(u);
   // Videos are large and some hosts are slow, so they get more time and a second try.

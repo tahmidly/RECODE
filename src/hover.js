@@ -438,3 +438,48 @@ export async function captureToTop(page, data) {
   const top = [...known].filter(id => { for (let p = data.nodes[id].parent; p; p = data.nodes[p]?.parent) if (known.has(p)) return false; return true; });
   if (top.length) data.behaviours.push({ toTop: true, items: top.map(id => ({ id })) });
 }
+
+// Notices fixed to the screen (a cookie or consent banner, a message bar) that close when one of their buttons is pressed.
+// The site's script hid them. The copy has no such script, so they would stay for good. One button of each is pressed on
+// the original, and a notice that goes away is noted with its buttons. The gentlest choice is pressed (reject, close).
+// Buttons that open more settings and links to other pages are never pressed. This runs last: the press changes the page.
+export async function captureDismiss(page, data) {
+  const found = await page.evaluate(async () => {
+    scrollTo({ top: 0, behavior: 'instant' });
+    await new Promise(r => setTimeout(r, 400));
+    const shown = e => {
+      if (!e.isConnected) return false;
+      const c = getComputedStyle(e), r = e.getBoundingClientRect();
+      return c.display !== 'none' && c.visibility !== 'hidden' && +c.opacity > 0.05 && r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    };
+    const words = b => `${b.textContent} ${b.getAttribute('aria-label') || ''} ${b.value || ''}`;
+    const MORE = /setting|preference|customi[sz]e|manage|option|detail|learn more|more info/i;
+    const buttonsOf = box => [...box.querySelectorAll('button, [role="button"], input[type="button"], a[href]')].filter(b => {
+      if (!b.hasAttribute('data-rc-id') || !shown(b) || MORE.test(words(b))) return false;
+      if (b.matches('a[href]') && !/^(#|javascript:)/i.test(b.getAttribute('href'))) return false;
+      return !(b.matches('[type="submit"]') && b.form);
+    });
+    const boxes = [];
+    for (const e of document.querySelectorAll('body [data-rc-id]')) {
+      if (boxes.some(b => b.contains(e)) || getComputedStyle(e).position !== 'fixed' || !shown(e) || e.closest('header, nav') || e.querySelector('nav')) continue;
+      const r = e.getBoundingClientRect(), n = buttonsOf(e).length;
+      if (r.width < 200 || r.height < 40 || (e.innerText || '').trim().length < 20 || !n || n > 4 || e.querySelectorAll('a[href]').length > 6) continue;
+      boxes.push(e);
+    }
+    const out = [];
+    for (const box of boxes.slice(0, 3)) {
+      const buttons = buttonsOf(box);
+      const pick = buttons.find(b => /reject|decline|deny|refuse|necessary|essential|close|dismiss|no,? thanks|^\s*[×✕x]\s*$/i.test(words(b))) || buttons[0];
+      const r = pick.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!hit || !(pick.contains(hit) || hit.contains(pick))) continue;
+      const where = location.href;
+      hit.click();
+      await new Promise(r => setTimeout(r, 1500));
+      if (location.href !== where) break;
+      if (!shown(box)) out.push({ id: Number(box.dataset.rcId), buttons: buttons.map(b => Number(b.dataset.rcId)) });
+    }
+    return out;
+  }).catch(() => []); // a press that reloads the page leaves nothing to note
+  const items = found.filter(f => data.nodes[f.id]).map(f => ({ id: f.id, buttons: f.buttons.filter(b => data.nodes[b]) })).filter(f => f.buttons.length);
+  if (items.length) (data.behaviours ||= []).push({ dismiss: true, items });
+}

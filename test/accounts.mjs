@@ -19,7 +19,7 @@ process.env.BUILDS_AT_ONCE = '1';
   await new Promise(r => setTimeout(r, 50));
   const first = [...started], fourth = q.place(items[3]);
   await Promise.all(items.map(i => i.result));
-  if (first.join() !== '1,2,3' || fourth.ahead !== 3 || started.join() !== '1,2,3,4') throw new Error('three builds should run side by side, the fourth waits');
+  if (first.join() !== '1,2,3' || fourth.ahead !== 1 || started.join() !== '1,2,3,4') throw new Error('three builds should run side by side, the fourth waits');
 }
 
 const PORT = 4655, HOME = `http://localhost:${PORT}`, DAY = 864e5, shots = process.argv[2];
