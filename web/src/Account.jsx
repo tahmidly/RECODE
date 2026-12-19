@@ -5,6 +5,7 @@ import { fromPage, getConfig, getMe, leftText, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
 import Brand from './Brand.jsx';
 import Follow from './Follow.jsx';
+import Gauge from './Gauge.jsx';
 import { AccountMenu, Avatar, button, day, Gate, Waiting, zipUrl } from './ui.jsx';
 import Build from './Build.jsx';
 import { PayWindow, Sales } from './Pay.jsx';
@@ -231,9 +232,9 @@ export default function Account() {
           {!loading && me.user && (
             <>
               {notice && <p role="status" className={cn('mb-6 rounded-xl border px-4 py-3 text-sm', query.get('payment') === 'paid' ? 'border-green/40 bg-green/10' : 'border-line bg-white/5')}>{payment}</p>}
-              <div className="mb-8 flex items-baseline justify-between gap-4">
+              <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
                 <h1 ref={title} tabIndex={-1} className="text-3xl font-medium tracking-tight outline-none">{HEAD[place]}</h1>
-                {place === '' && me.left !== null && <button onClick={() => go('plans')} className="text-sm text-muted hover:text-green">{leftText(me)}</button>}
+                {place === '' && <Gauge me={me} onClick={() => go('plans')} />}
               </div>
               <>
                 {place === '' && <Build me={me} sites={sites} projects={projects} reload={reload} download={download} downloadSite={downloadSite} setGate={setGate} go={go} />}
