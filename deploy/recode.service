@@ -8,18 +8,19 @@ Wants=network-online.target
 User=recode
 WorkingDirectory=/opt/recode
 Environment=CHROME=light
-# One build at a time: two builds of heavy pages do not fit in 2 GB next to the website.
+# One build at a time keeps Chrome well inside RECODE's 4 GB next to the website.
 Environment=BUILDS_AT_ONCE=1
 # A build that runs longer than this many minutes, or whose Chrome grows past this many MB, is ended and given back.
 Environment=BUILD_MINUTES=8
-Environment=BUILD_MAX_MB=900
+# Measured as PSS; RECODE's own cgroup cap MemoryMax=4G is the hard stop, this guard stops one runaway build first.
+Environment=BUILD_MAX_MB=3500
 Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/recode/browsers
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
 Restart=on-failure
 
 # The most RECODE may use, Chrome included. Your other projects keep the rest.
-MemoryHigh=1500M
-MemoryMax=2G
+MemoryHigh=3700M
+MemoryMax=4G
 MemorySwapMax=1G
 CPUQuota=150%
 CPUWeight=40

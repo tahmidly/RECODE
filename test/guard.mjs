@@ -1,6 +1,6 @@
 // node test/guard.mjs: a build that hangs or grows too big is ended, and its Chrome goes with it.
 import http from 'node:http';
-import { tree, treeMB, watchMemory, readProcs } from '../src/guard.js';
+import { tree, treeMB, watchMemory, readProcs, procMB } from '../src/guard.js';
 let failed = 0; const check = (name, ok) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (!ok) failed++; };
 
 // ---------- The memory guard, with a made-up process list: 10 -> 11 -> 12, 10 -> 13, and 99 apart
@@ -15,6 +15,13 @@ await new Promise(r => setTimeout(r, 60)); quiet();
 check('under the limit does nothing', heavy === null);
 check('a reader that fails does not stop the build', await new Promise(r => { let n = 0; const s = watchMemory(10, { maxMB: 1, every: 10, read: () => { n++; throw new Error('gone'); }, onHeavy: () => r(false) }); setTimeout(() => { s(); r(n > 1); }, 60); }));
 check('the real reader sees this process', readProcs().has(process.pid));
+
+// ---------- Memory per process: PSS when present, RSS when not
+const files = { '/proc/7/smaps_rollup': 'Rss:   900000 kB\nPss:   204800 kB\nShared_Clean: 5 kB\n', '/proc/7/statm': '1000 256000 0 0 0 0 0' };
+check('PSS is used when smaps_rollup is readable', procMB(7, f => { if (f in files) return files[f]; throw new Error('no'); }) === 200);
+const rssOnly = { '/proc/8/statm': '1000 256000 0 0 0 0 0' };
+check('RSS is the fallback when smaps_rollup cannot be read', procMB(8, f => { if (f in rssOnly) return rssOnly[f]; throw new Error('EACCES'); }) === 1000);
+check('RSS is the fallback when smaps_rollup has no Pss line', procMB(7, f => f.endsWith('smaps_rollup') ? 'Rss: 1 kB\n' : files['/proc/7/statm']) === 1000);
 
 // ---------- A build of a page that never answers is stopped by the time limit
 process.env.BUILD_MINUTES = '0.1';
