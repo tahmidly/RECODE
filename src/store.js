@@ -73,6 +73,9 @@ export function openStore(file, now = Date.now) {
     CREATE INDEX IF NOT EXISTS events_who ON events (who, kind);
     CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, visitor TEXT NOT NULL, first INTEGER NOT NULL, views INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day, visitor));
   `);
+  // Sites that turned RECODE away. Kept 24 hours, so the next try is refused at once instead of using a build. reason: the sentence the person was shown.
+  db.exec(`CREATE TABLE IF NOT EXISTS blocked_hosts (host TEXT PRIMARY KEY, reason TEXT NOT NULL, until INTEGER NOT NULL)`);
+  const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
   // A statement is compiled once for each text of SQL and used again.
   const statements = new Map();
   const prepared = sql => { let s = statements.get(sql); if (!s) statements.set(sql, s = db.prepare(sql)); return s; };
@@ -307,6 +310,23 @@ export function openStore(file, now = Date.now) {
       return { slug: r.slug, owner: r.owner, name: r.name, first: firstName(r.who), image: r.image || '', code: codeOf(r.owner), state: r.stopped || !r.present || r.deleted !== null ? 'stopped' : 'live' };
     },
     seen: slug => run('UPDATE shares SET views = views + 1 WHERE slug = ?', slug),
+    // Designs that were saved from a block page: trashed, and one bonus build back. Once for each design name.
+    designRows: () => all('SELECT name, owner FROM designs WHERE name IS NOT NULL AND deleted IS NULL'),
+    cleaned: what => !!one(`SELECT 1 x FROM events WHERE kind = 'cleanup' AND detail = ?`, what),
+    markCleaned: what => event('cleanup', null, null, what),
+    refund: (owner, name) => together(() => {
+      if (one(`SELECT 1 x FROM events WHERE kind = 'refund' AND detail = ?`, name)) return false;
+      const done = run('UPDATE designs SET deleted = ? WHERE owner = ? AND name = ? AND deleted IS NULL', now(), owner, name).changes > 0;
+      if (!done) return false;
+      run('UPDATE shares SET stopped = ? WHERE name = ? AND stopped IS NULL', now(), name);
+      run(`INSERT INTO credits (owner, amount, reason, ref, created) VALUES (?, 1, 'refund', ?, ?)`, owner, name, now());
+      event('refund', owner, null, name); return true;
+    }),
+    // Remember a site that blocked us (the reason is the sentence shown). Forgotten after 24 hours, or when a build of it works.
+    block: (url, reason) => { const h = hostOf(url); if (h) run('INSERT OR REPLACE INTO blocked_hosts (host, reason, until) VALUES (?, ?, ?)', h, reason, now() + 864e5); },
+    unblock: url => run('DELETE FROM blocked_hosts WHERE host = ?', hostOf(url)),
+    blockedReason: url => one('SELECT reason FROM blocked_hosts WHERE host = ? AND until > ?', hostOf(url), now())?.reason ?? null,
+    blockedHosts: () => all('SELECT host, reason, until FROM blocked_hosts WHERE until > ? ORDER BY until DESC', now()),
     release: id => run('DELETE FROM designs WHERE id = ? AND name IS NULL', id),
 
     // Downloading the same design again is always fine.
@@ -339,7 +359,7 @@ export function openStore(file, now = Date.now) {
       activate(owner);
       run(`UPDATE site_pages SET status = 'done', name = ?, error = NULL WHERE site = ? AND place = ?`, name, site, place);
     }),
-    pageFailed: (site, place, error) => { run(`UPDATE site_pages SET status = 'failed', error = ? WHERE site = ? AND place = ?`, error, site, place); const p = one('SELECT s.owner, p.url FROM site_pages p JOIN sites s ON s.id = p.site WHERE p.site = ? AND p.place = ?', site, place); if (p) event('failed', p.owner, p.url, error); },
+    pageFailed: (site, place, error, raw) => { run(`UPDATE site_pages SET status = 'failed', error = ? WHERE site = ? AND place = ?`, error, site, place); const p = one('SELECT s.owner, p.url FROM site_pages p JOIN sites s ON s.id = p.site WHERE p.site = ? AND p.place = ?', site, place); if (p) event('failed', p.owner, p.url, raw ? `${error} (${raw})` : error); },
     pageStopped: (site, place) => { run(`UPDATE site_pages SET status = 'stopped' WHERE site = ? AND place = ?`, site, place); const p = one('SELECT s.owner, p.url FROM site_pages p JOIN sites s ON s.id = p.site WHERE p.site = ? AND p.place = ?', site, place); if (p) event('cancelled', p.owner, p.url); },
     stopSite: site => run(`UPDATE site_pages SET status = 'stopped' WHERE site = ? AND status = 'waiting'`, site),
     resumeSite: site => run(`UPDATE site_pages SET status = 'waiting', error = NULL WHERE site = ? AND status IN ('failed', 'stopped')`, site),

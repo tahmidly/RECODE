@@ -14,6 +14,15 @@ const OPTIONS = [
   ['check', 'Compare with the original', 'Fixes differences, gives a score', ScanSearch],
 ];
 
+// Sites to try, shown under the address box for people with no designs yet. Edit this list to change them: [label, address].
+const EXAMPLES = [
+  ['kommercly.com', 'https://kommercly.com/'],
+  ['procureindex.com', 'https://procureindex.com/'],
+  ['linear.app', 'https://linear.app/'],
+  ['towebp.io', 'https://towebp.io/'],
+  ['learnwithsumit.com', 'https://learnwithsumit.com/'],
+];
+
 const choice = 'inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-white/5 px-4 text-sm font-medium whitespace-nowrap [&>svg]:size-4';
 const Switch = ({ on }) => <span aria-hidden="true" className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors', on ? 'bg-green' : 'bg-white/15')}><span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full transition-transform', on ? 'translate-x-4 bg-night' : 'bg-white/80')} /></span>;
 
@@ -63,11 +72,11 @@ function Options({ open, value, onChange, onClose }) {
 }
 
 // The one form that starts every build: an address, what to build, go.
-export default function NewBuild({ me, onSite, onPage, plans, invite }) {
+export default function NewBuild({ me, onSite, onPage, plans, invite, first }) {
   // "Build again" in the list of designs fills in the address.
   const [again] = useState(() => { try { const a = JSON.parse(sessionStorage.getItem('recode-again')); sessionStorage.removeItem('recode-again'); return a; } catch { return null; } });
   const [kind, setKind] = useState(again?.kind || 'page'), [error, setError] = useState(''), [options, setOptions] = useState(savedOptions);
-  const [choosing, setChoosing] = useState(false), off = Object.values(options).filter(on => !on).length, fast = off === OPTIONS.length;
+  const [typed, setTyped] = useState(!!again?.url), [choosing, setChoosing] = useState(false), off = Object.values(options).filter(on => !on).length, fast = off === OPTIONS.length;
   const full = kind === 'page' && me.left === 0;
   const choose = next => { setOptions(next); saveOptions(next); };
   // Each sign-in writes a new time into the small name cookie, so the notice comes back once per sign-in.
@@ -83,7 +92,7 @@ export default function NewBuild({ me, onSite, onPage, plans, invite }) {
     <form onSubmit={submit} noValidate aria-label="New build">
       <div className={cn('rounded-2xl border bg-panel transition-colors', error ? 'border-destructive' : 'border-white/15 focus-within:border-green')}>
         <label htmlFor="site-url" className="sr-only">Website address</label>
-        <input id="site-url" name="url" type="text" inputMode="url" autoComplete="off" spellCheck="false" defaultValue={again?.url} placeholder="Paste a website address" onInput={() => setError('')} aria-invalid={!!error} aria-describedby={error ? 'site-url-error' : undefined}
+        <input id="site-url" name="url" type="text" inputMode="url" autoComplete="off" spellCheck="false" defaultValue={again?.url} placeholder="Paste a website address" onInput={e => { setError(''); setTyped(!!e.target.value); }} aria-invalid={!!error} aria-describedby={error ? 'site-url-error' : undefined}
           className="block h-20 w-full min-w-0 bg-transparent px-5 text-xl tracking-tight outline-none placeholder:text-white/40 sm:h-24 sm:px-7 sm:text-2xl" />
         <div className="flex flex-wrap items-center gap-3 p-3 max-sm:flex-col max-sm:items-stretch sm:px-4 sm:pb-4">
           <fieldset className="flex rounded-xl bg-white/5 p-1">
@@ -116,6 +125,13 @@ export default function NewBuild({ me, onSite, onPage, plans, invite }) {
       </div>
       <Options open={choosing} value={options} onChange={choose} onClose={() => setChoosing(false)} />
       <FastNotice open={notice} onClose={closeNotice} onOff={() => { choose(fill(true)); closeNotice(); }} />
+      {/* A click only fills the box. The person still presses Build. */}
+      {first && !typed && !full && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-muted">Try one:</span>
+          {EXAMPLES.map(([name, address]) => <button key={name} type="button" onClick={() => { const box = document.getElementById('site-url'); box.value = address; setTyped(true); setError(''); box.focus(); }} className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-line bg-white/5 px-3 text-sm font-medium hover:border-white/30">{name}</button>)}
+        </div>
+      )}
       {error && <p id="site-url-error" role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
       {full && <p className="mt-3 text-sm text-muted">{me.renews ? `You have used your free designs for this month. You get ${me.designs} new ones on ${day(me.renews)}.` : `You have used every design in your ${me.planName} plan.`}{' '}<a href="/account/invite" onClick={e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); invite(); }} className="whitespace-nowrap text-green hover:underline">{`Or invite a friend and get ${me.invite?.reward ?? 3} builds free`}</a></p>}
     </form>

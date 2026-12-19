@@ -2,6 +2,21 @@
 // A text that is missing here stays English. test/lang.mjs lists what is missing.
 window.recodeBangla = {
   words: {
+    "We couldn't find this address. Check the link.": 'এই ঠিকানা খুঁজে পাওয়া যায়নি। লিংকটা ঠিক আছে কি না দেখে নিন।',
+    "The site didn't answer. Try again in a minute.": 'সাইটটি সাড়া দিচ্ছে না। এক মিনিট পরে আবার চেষ্টা করুন।',
+    "The site took too long to open. Try again.": 'সাইটটি ওপেন হতে অনেক সময় নিচ্ছে। আবার চেষ্টা করুন।',
+    "This site's security certificate is not valid. Try another site.": 'এই সাইটের নিরাপত্তা সার্টিফিকেট ঠিক নেই। অন্য সাইট চেষ্টা করুন।',
+    "The page kept reloading itself, so RECODE can't read it. Try again.": 'পেজটি বারবার নিজে নিজে রিলোড হচ্ছিল, তাই RECODE পড়তে পারেনি। আবার চেষ্টা করুন।',
+    "We couldn't open this page. Check the link and try again.": 'পেজটি ওপেন করা যায়নি। লিংক ঠিক আছে কি না দেখে আবার চেষ্টা করুন।',
+    "This page needs you to sign in, so RECODE can't open it.": 'এই পেজ দেখতে আপনাকে সাইন ইন করতে হবে, তাই RECODE ওপেন করতে পারছে না।',
+    "We couldn't find this page. Check the link.": 'এই পেজ খুঁজে পাওয়া যায়নি। লিংকটা ঠিক আছে কি না দেখে নিন।',
+    "The site has a problem right now. Try again in a minute.": 'সাইটটিতে এখন সমস্যা চলছে। এক মিনিট পরে আবার চেষ্টা করুন।',
+    "This site doesn't let RECODE in. Try another site.": 'এই সাইট RECODE-কে ঢুকতে দেয় না। অন্য সাইট চেষ্টা করুন।',
+    "This page needs a sign-in, so RECODE can't open it.": 'এই পেজ দেখতে সাইন ইন লাগে, তাই RECODE ওপেন করতে পারবে না।',
+    "This page took too long to copy, so we stopped. Try again, or try another page.": 'এই পেজ কপি করতে অনেক সময় লাগছিল, তাই থামিয়ে দেওয়া হয়েছে। আবার চেষ্টা করুন, অথবা অন্য পেজ চেষ্টা করুন।',
+    "This page is too heavy to copy right now. Try another page.": 'এই পেজ এখন কপি করার জন্য অনেক ভারী। অন্য পেজ চেষ্টা করুন।',
+    'Try one:': 'একটা চেষ্টা করুন:',
+    'bot protection': 'বট প্রোটেকশন',
     // Landing page, short texts
     'Reads the whole page': 'পুরো পেজ পড়ে নেয়',
     'It opens the page in Chrome, so it does not matter which tool made it.': 'পেজটি Chrome-এ ওপেন করে পড়া হয়। তাই ওয়েবসাইট যে প্ল্যাটফর্মেই তৈরি হোক, সমস্যা হয় না।',
@@ -299,6 +314,7 @@ window.recodeBangla = {
     [/^Could not save: (.+)$/, 'সেভ করা যায়নি: $1'],
     [/^Could not open the page: .*$/, () => 'পেজটি ওপেন করা যায়নি। লিংক ঠিক আছে কি না দেখে নিন।'],
     [/^The site answered with HTTP (\d+)\. .*$/, 'এই পেজ ওপেন করা যাচ্ছে না (HTTP $1)। পেজটি দেখতে লগইন লাগতে পারে অথবা অটোমেটিক ভিজিট বন্ধ থাকতে পারে।'],
+    [/^This site doesn't let RECODE in\. Try another site\. \((.+)\)$/, 'এই সাইট RECODE-কে ঢুকতে দেয় না। অন্য সাইট চেষ্টা করুন। ($1)'],
     [/^Request failed \((\d+)\)$/, 'কাজটি করা যায়নি ($1)। আবার চেষ্টা করুন।'],
     [/^Account of (.+)$/, m => `${m[1]}-এর অ্যাকাউন্ট`],
     [/^Cancel (.+)$/, m => `${m[1]} বাতিল করুন`],

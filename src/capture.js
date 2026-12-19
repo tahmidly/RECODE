@@ -1,5 +1,7 @@
 import { chromium } from 'playwright-core';
 import { PNG } from 'pngjs';
+import { blockedBy } from './blocked.js';
+import { friendly } from './friendly.js';
 import { cleanEnv } from './build.js';
 import { collectPage, collectComputed } from './collect.js';
 import { scrollShots } from './scrollcheck.js';
@@ -130,7 +132,7 @@ export async function capture(browser, url, log, show = () => {}, want = () => t
       log('The page reloaded itself while it was read. Reading it again');
       return capture(browser, url, log, show, want, tries - 1);
     }
-    throw e;
+    throw friendly(e);
   }
 }
 
@@ -151,7 +153,7 @@ async function run(context, url, log, show, want) {
   // Some sites drop a connection now and then. Up to two more tries save the whole build.
   const DROPPED = /net::ERR_(TIMED_OUT|CONNECTION_(RESET|CLOSED|TIMED_OUT)|EMPTY_RESPONSE|NETWORK_CHANGED)|chrome-error:/;
   const open = async (tries = 3) => {
-    try { return await page.goto(url, { waitUntil: 'load', timeout: 60000 }); } catch (e) {
+    try { return await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 }); } catch (e) {
       if (tries <= 1 || !DROPPED.test(e.message)) throw e;
       log('The site did not answer. Trying again');
       await page.goto('about:blank').catch(() => {}); await page.waitForTimeout(1500);
@@ -162,8 +164,31 @@ async function run(context, url, log, show, want) {
     if (/Timeout/.test(e.message) && page.url() !== 'about:blank') return null;
     throw new Error(`Could not open the page: ${e.message.split('\n')[0]}`);
   });
-  if (res && res.status() >= 400) throw new Error(`The site answered with HTTP ${res.status()}. It may block automated visits or need a login.`);
+  // A block page is named before anything else, so the person is told why instead of getting a bare HTTP code (or a design of it).
+  const blocked = async () => {
+    const [title, text] = await Promise.all([page.title().catch(() => ''), page.evaluate(() => (document.body?.innerText || '').slice(0, 2000)).catch(() => '')]);
+    const by = blockedBy({ status: res?.status() ?? 200, headers: res?.headers() ?? {}, title, text });
+    if (by) throw Object.assign(new Error(`This site doesn't let RECODE in. Try another site. (${by})`), { blocked: true });
+  };
+  // The load event never comes on pages with endless ads or long-polling. It gets 20 seconds, then the build goes on if the page has content.
+  const loaded = await page.waitForLoadState('load', { timeout: 20000 }).then(() => true, () => false);
   await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  // A page that sends the visitor on (script redirect, meta refresh, sign-in redirect) is read only where it ends up.
+  let lastMove = Date.now(); const moved = f => { if (f === page.mainFrame()) lastMove = Date.now(); };
+  page.on('framenavigated', moved);
+  for (const end = Date.now() + 8000; Date.now() - lastMove < 1500 && Date.now() < end;) await page.waitForTimeout(150);
+  page.off('framenavigated', moved);
+  // blocked: true marks a refusal the site will repeat, so the app remembers the site for a day (see store.block).
+  const signIn = Object.assign(new Error("This page needs you to sign in, so RECODE can't open it."), { blocked: true });
+  if (!loaded && !(await page.evaluate(() => (document.body?.innerText || '').trim().length > 0 || document.images.length > 0).catch(() => false))) throw new Error('The site took too long to open. Try again.');
+  await blocked();
+  const status = res?.status() ?? 200;
+  if (status === 401) throw signIn;
+  // No codes in what the person reads. The code goes to the admin report as the raw text.
+  if (status >= 400) throw Object.assign(new Error(status === 404 || status === 410 ? "We couldn't find this page. Check the link." : status >= 500 ? 'The site has a problem right now. Try again in a minute.' : "This site doesn't let RECODE in. Try another site."), { raw: `HTTP ${status}`, blocked: status === 403 });
+  // A login page someone pastes on purpose is built like any page. Only content that sent the visitor to a sign-in page is out of reach.
+  const SIGN_IN = /(^|\/)(log-?in|sign-?in|auth|account\/login)(\/|$|\.)/i, there = new URL(page.url());
+  if (there.pathname !== new URL(url).pathname && SIGN_IN.test(there.pathname) && !SIGN_IN.test(new URL(url).pathname)) throw signIn;
   if (broken.size) {
     log('The site did not answer. Trying again');
     broken.clear();

@@ -181,7 +181,7 @@ export default function Build({ me, sites, projects, reload, download, downloadS
     <div>
       {step !== 'form' && <Steps names={path} now={{ page: 1, look: 0, choose: 1, site: 2, ready: path.length - 1 }[step]} />}
       {error && <p role="alert" className="mb-5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
-      {step === 'form' && <NewBuild me={me} onSite={look} onPage={buildPage} plans={() => go('plans')} invite={() => go('invite')} />}
+      {step === 'form' && <NewBuild me={me} onSite={look} onPage={buildPage} plans={() => go('plans')} invite={() => go('invite')} first={!projects?.length} />}
       {step === 'look' && <div className={box}><Waiting text={line} /></div>}
       {step === 'choose' && <Choose key={found.url} found={found} busy={busy} onBuild={buildSite} onCancel={close} />}
       {step === 'page' && <Progress title={host(page.url)} done={partDone(page.log, page.off) * 100} cancel={() => cancelJob(page.id).catch(fail)}><LiveBuild key={page.id} {...page} address={`/api/jobs/${page.id}`} /></Progress>}

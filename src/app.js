@@ -16,6 +16,7 @@ import { readOptions, STEPS } from './options.js';
 import { cover } from './cover.js';
 import { fillPage, shareImages, shareSize } from './share.js';
 import { createStatic } from './static.js';
+import { cleanBlocked } from './blocked.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
 const sendPublic = createStatic(PUBLIC);
@@ -131,6 +132,11 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   // Paid plans and the owner go ahead of free builds in the line.
   const skipsLine = who => !!store.allowance(who).plan.priority;
   const MOST_SCANS = 8; // Chrome opens for each one
+  // A site that blocked RECODE in the last 24 hours is turned down at once, before a build or a place in the line is used. The owner can still try.
+  function notBlocked(who, url) {
+    const why = !who.admin && store.blockedReason(url.href || url);
+    if (why) throw refuse(422, why);
+  }
   function mayBuild(who) {
     if (!who.all) slowDown('build', who.id);
     if (!who.all && (store.busy(who.id) || store.building(who.id))) throw refuse(409, 'You already have a build running. Wait until it is done, or cancel it.');
@@ -151,12 +157,12 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     jobs.set(id, job);
     job.skip = steps => { job.off = [...new Set([...job.off, ...steps])]; job.skipper.dispatchEvent(new CustomEvent('skip', { detail: steps })); emit({ type: 'off', off: job.off }); };
     const emit = e => { job.log.push(e); for (const c of job.clients) c.write(`id: ${job.log.length}\ndata: ${JSON.stringify(e)}\n\n`); };
-    const finish = e => { if (job.done) return; if (line === 'convert' && url && e.type === 'error') store.event(e.cancelled ? 'cancelled' : 'failed', owner, url, e.cancelled ? null : e.text); emit(e); job.done = true; job.body = null; job.failed = e.type === 'error'; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
+    const finish = e => { if (job.done) return; if (line === 'convert' && url && e.blocked) store.block(url, e.text); if (line === 'convert' && url && e.type === 'error') store.event(e.cancelled ? 'cancelled' : 'failed', owner, url, e.cancelled ? null : e.raw ? `${e.text} (${e.raw})` : e.text); delete e.raw; delete e.blocked; emit(e); job.done = true; job.body = null; job.failed = e.type === 'error'; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
     if (job.off) emit({ type: 'off', off: job.off });
     let started = false; const { signal } = job.stop, cancelled = { type: 'error', text: 'Cancelled', cancelled: true };
     signal.addEventListener('abort', () => { if (!started) { onCancel?.(); finish(cancelled); lines[line].leave(turn); } });
     const turn = lines[line].add(() => { if (job.done) return; started = true; job.since = Date.now(); return work(text => emit({ type: 'log', text }), (...p) => emit({ type: 'picture', ...save(...p) }), signal, job.skipper); }, queue => { job.queue = queue; for (const c of job.clients) c.write(`data: ${JSON.stringify({ type: 'queue', queue })}\n\n`); }, { priority });
-    turn.result.then(result => finish({ type: 'done', result }), e => finish(signal.aborted ? cancelled : { type: 'error', text: e.message.split('\n')[0] }));
+    turn.result.then(result => (line === 'convert' && url && store.unblock(url), finish({ type: 'done', result })), e => finish(signal.aborted ? cancelled : { type: 'error', text: e.message.split('\n')[0], raw: e.raw, blocked: e.blocked }));
     return id;
   }
   const running = who => [...jobs.values()].findLast(j => j.url && !j.done && j.owner === who.id);
@@ -213,8 +219,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
           turns.delete(id);
           if (!store.beginPage(id, p.place)) return; // stopped while it was waiting
           const now = { url: p.url, since: Date.now(), log: [], stop: new AbortController(), off: leftOut(options), skipper: new EventTarget() }; live.set(id, now);
-          try { if (!local) await checkPublic(new URL(p.url)); store.pageDone(id, p.place, who.id, (await convert(p.url, text => now.log.push(text), keep(now, `/api/site/${id}/picture`), now.stop.signal, options, now.skipper)).name); }
-          catch (e) { if (now.stop.signal.aborted) store.pageStopped(id, p.place); else store.pageFailed(id, p.place, e.message.split('\n')[0].slice(0, 200)); }
+          try { if (!local) await checkPublic(new URL(p.url)); store.pageDone(id, p.place, who.id, (await convert(p.url, text => now.log.push(text), keep(now, `/api/site/${id}/picture`), now.stop.signal, options, now.skipper)).name); store.unblock(p.url); }
+          catch (e) { if (now.stop.signal.aborted) store.pageStopped(id, p.place); else { if (e.blocked) store.block(p.url, e.message.split('\n')[0]); store.pageFailed(id, p.place, e.message.split('\n')[0].slice(0, 200), e.raw); } }
           finally { live.delete(id); }
         }, undefined, { priority: skipsLine(who) });
         turns.set(id, turn); await turn.result;
@@ -251,7 +257,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (id === 'scan') {
       if (!who.all) slowDown('scan', who.id);
       if (lines.look.waiting() >= MOST_SCANS) throw refuse(503, 'Too many websites are being searched right now. Try again in a minute.');
-      const target = readUrl((await readJson(req)).url); if (!local) await checkPublic(target);
+      const target = readUrl((await readJson(req)).url); if (!local) await checkPublic(target); notBlocked(who, target);
       // Asking again for the same website joins the search that is running. Another website replaces it.
       const last = looking.get(who.id), old = last && jobs.get(last.job);
       if (old && !old.failed && last.url === target.href) return json(res, 202, { job: last.job });
@@ -268,6 +274,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (pages.length > SITE_PAGES) throw refuse(400, `One website can have up to ${SITE_PAGES} pages.`);
     if (pages.some(u => host(u) !== host(start))) throw refuse(400, 'All pages must be on the same website.');
     if (!local) await checkPublic(start);
+    notBlocked(who, start);
     mayBuild(who);
     const made = store.newSite(who.id, { url: start.href, title: String(body.title || start.hostname).slice(0, 200), pages: pages.map(u => u.href), options: readOptions(body.options) });
     buildSite(made, who); return json(res, 202, { id: made });
@@ -502,6 +509,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (!who.user) throw refuse(401, 'Sign in with Google to build a page.', 'signin');
       const body = await readJson(req), target = readUrl(body.url), options = readOptions(body.options);
       if (!local) await checkPublic(target);
+      notBlocked(who, target);
       mayBuild(who);
       const place = store.reserve(who);
       if (!place) throw refuse(402, store.allowance(who).plan === FREE ? 'You have used your free designs for this month.' : 'You have used all the designs in your plan for this month.', 'upgrade');
@@ -608,6 +616,9 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     }
     throw refuse(404, 'Not found');
   }
+
+  // Designs saved from a block page before it was recognised: trashed and refunded once (see cleanBlocked).
+  if (!local) cleanBlocked({ store, output, fs, path }).then(n => n && console.log(`Gave back ${n} build(s) for designs made from block pages`), e => console.error('Block-page cleanup:', e.message));
 
   return http.createServer(async (req, res) => {
     try {

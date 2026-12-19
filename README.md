@@ -71,7 +71,7 @@ sudo chown -R recode data output && sudo chown recode .env && sudo chmod 600 .en
 sudo cp deploy/recode.service /etc/systemd/system/ && sudo systemctl enable --now recode
 ```
 
-Set `APP_URL` in `.env` to the https address. The memory and CPU limits and `BUILDS_AT_ONCE=2` (builds running together, so the website keeps CPU) are in `deploy/recode.service`.
+Set `APP_URL` in `.env` to the https address. The memory and CPU limits and `BUILDS_AT_ONCE=1` (builds running together; two heavy pages do not fit in 2 GB next to the website) are in `deploy/recode.service`.
 
 ### nginx and Cloudflare (for busy days)
 
@@ -142,4 +142,8 @@ Results are kept in `output/`. Converting the same URL again makes a new folder,
 - Headers that stick, shrink or hide and reading progress bars are rebuilt in `js/main.js`. Other JavaScript is not copied: menus, sliders and forms look right but do not work. Positions set by scripts, such as a carousel that starts in the middle, can differ.
 - Canvas, video and embeds become a picture.
 - Sites that block automated visits or need a login fail with a message. RECODE does not try to get around that.
+- Block and challenge pages (Vercel, Cloudflare, DataDome and similar) are recognised: the build stops with a clear message and the build is given back. Nothing is saved.
 - One URL is one page. Convert pages you own or have permission to copy. Text, images and fonts still belong to their owners.
+
+`BUILD_MINUTES` (default 8) ends a build that runs longer than that, counted from when it starts running and not while it waits in the line.
+`BUILD_MAX_MB` (default 900) ends a build whose process tree, Chrome included, grows past that memory (checked every 5 seconds on Linux); both give the build back and kill Chrome too.
