@@ -23,10 +23,11 @@ export async function getMe(full = false) {
 // Only addresses on this site, so a link cannot send people elsewhere after signing in.
 export const safeNext = (value, fallback = '/account') => { try { const u = new URL(value, location.origin); return value && u.origin === location.origin ? u.pathname + u.search + u.hash : fallback; } catch { return fallback; } };
 
-export async function signInWithGoogle(next) {
+// admin: the sign-in of the admin panel. Only the admin emails get in, and it always goes back to /admin.
+export async function signInWithGoogle(next, admin = false) {
   const { google } = await getConfig();
   if (!google) throw new Error('Google sign-in is not connected yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the .env file.');
-  location.href = `/auth/google?next=${encodeURIComponent(safeNext(next))}`;
+  location.href = admin ? '/auth/google?admin' : `/auth/google?next=${encodeURIComponent(safeNext(next))}`;
 }
 // With an email and a password. kind: 'sign-in' or 'sign-up'. Throws the server's message when it does not work.
 export async function withPassword(kind, fields) {
@@ -34,9 +35,9 @@ export async function withPassword(kind, fields) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || 'That did not work. Try again.');
 }
-export async function signOut() {
+export async function signOut(to = '/') {
   await fetch('/auth/sign-out', { method: 'POST' }).catch(() => {});
-  location.href = '/';
+  location.href = to;
 }
 
 export const initials = name => (name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();

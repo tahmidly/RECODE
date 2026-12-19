@@ -44,7 +44,8 @@ function script(file) {
 }
 // report.js and the two export converters write files for developers, not texts people read in RECODE.
 for (const f of fs.readdirSync(new URL('../src', import.meta.url))) if (f.endsWith('.js') && !['report.js', 'capture-worker.js', 'nextjs.js', 'tailwind.js'].includes(f)) script(`src/${f}`);
-for (const dir of ['web/src', 'web/src/lib']) for (const f of fs.readdirSync(new URL(`../${dir}`, import.meta.url))) if (/\.jsx?$/.test(f)) script(`${dir}/${f}`);
+// Admin.jsx is the admin panel: English only, and only the owners see it.
+for (const dir of ['web/src', 'web/src/lib']) for (const f of fs.readdirSync(new URL(`../${dir}`, import.meta.url))) if (/\.jsx?$/.test(f) && f !== 'Admin.jsx') script(`${dir}/${f}`);
 // The landing page: its own texts, then what its script writes
 const page = read('web/public/landing/index.html').replace(/<!--[\s\S]*?-->|<(script|style|svg)\b[\s\S]*?<\/\1>/g, '').replace(/<(\w+)\b[^>]*translate="no"[^>]*>[\s\S]*?<\/\1>/g, '');
 for (const m of page.matchAll(/>([^<>]+)</g)) add(m[1], 'landing/index.html');

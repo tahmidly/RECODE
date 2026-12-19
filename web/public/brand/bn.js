@@ -26,6 +26,7 @@ window.recodeBangla = {
     'Preview updated': 'প্রিভিউ আপডেট হয়েছে',
     'One design is one page. A plan lasts 30 days.': 'একটি ডিজাইন মানে একটি পেজ। প্ল্যানের মেয়াদ ৩০ দিন।',
     'Up to 50 pages per website': 'প্রতি ওয়েবসাইটে ৫০ পেজ পর্যন্ত',
+    'Admin panel': 'অ্যাডমিন প্যানেল', 'That person was not found.': 'এই ব্যবহারকারীকে পাওয়া যায়নি।', 'Choose Starter, Plus or Premium.': 'স্টার্টার, প্লাস বা প্রিমিয়াম বেছে নিন।', 'Days must be a whole number from 1 to 3650.': 'দিনের সংখ্যা ১ থেকে ৩৬৫০-এর মধ্যে একটি পূর্ণ সংখ্যা হতে হবে।',
     'Give it a link and it turns the design of that page into HTML and CSS, or into Next.js components styled with Tailwind. One page or a whole website.': 'RECODE যেকোনো ওয়েবসাইটের ডিজাইন HTML ও CSS কোডে, অথবা Tailwind দিয়ে সাজানো Next.js কম্পোনেন্টে কনভার্ট করে। একটি পেজ বা পুরো ওয়েবসাইট, দুটোই করা যায়।',
     'Links and hover effects work. Menus, sliders and forms look right, but you add your own script to make them run.': 'লিংক আর Hover effect কাজ করবে। Menu, Slider আর Form দেখতে ঠিক থাকবে, তবে চালু করতে নিজের script যোগ করতে হবে।',
     'Most public websites. Pages behind a login do not work. Only use pages that are yours or that you may copy.': 'বেশির ভাগ পাবলিক ওয়েবসাইটই করা যায়। যেসব পেজে লগইন লাগে, সেগুলো হয় না। শুধু নিজের অথবা অনুমতি আছে এমন ওয়েবসাইট ব্যবহার করুন।',

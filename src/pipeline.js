@@ -9,7 +9,8 @@ import { writeReport } from './report.js';
 import { scrollShots } from './scrollcheck.js';
 import { leaveOut, readOptions } from './options.js';
 
-export const OUTPUT = path.resolve(import.meta.dirname, '..', 'output');
+// OUTPUT_DIR moves the designs folder, for example to look at a copy of the live data.
+export const OUTPUT = process.env.OUTPUT_DIR ? path.resolve(process.env.OUTPUT_DIR) : path.resolve(import.meta.dirname, '..', 'output');
 const MIME = { js: 'text/javascript', html: 'text/html', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml',
   avif: 'image/avif', ico: 'image/x-icon', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' };
 export const mime = f => MIME[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';

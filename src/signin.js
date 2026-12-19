@@ -45,15 +45,16 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
   const cookie = (name, value, age, { readable = false } = {}) => `${name}=${value}; Path=/; Max-Age=${age}; SameSite=Lax${readable ? '' : '; HttpOnly'}${home.protocol === 'https:' ? '; Secure' : ''}`;
   // Name and picture without the email, readable by the pages, so the profile picture shows before anything is loaded.
   const whoCookie = u => cookie(WHO, Buffer.from(JSON.stringify({ name: u.name, image: u.image || '', at: Date.now() })).toString('base64url'), DAYS * 86400, { readable: true });
-  const started = (id, u) => [cookie(SESSION, store.newSession(id), DAYS * 86400), whoCookie(u)];
+  const started = (id, u, viaGoogle = false) => [cookie(SESSION, store.newSession(id, viaGoogle), DAYS * 86400), whoCookie(u)];
   const go = (res, to, cookies = []) => { res.writeHead(302, { location: to, 'set-cookie': cookies, 'cache-control': 'no-store' }); res.end(); };
   const answer = (res, status, body, cookies = []) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'set-cookie': cookies }); res.end(JSON.stringify(body)); };
-  const fail = (res, why) => go(res, `/sign-in?error=${why}`, [cookie(TRIP, '', 0)]);
+  const fail = (res, why, admin = false) => go(res, `${admin ? '/admin' : '/sign-in'}?error=${why}`, [cookie(TRIP, '', 0)]);
 
   async function fromGoogle(req, res, url) {
-    const [state, verifier, next] = (readCookie(req, TRIP) || '').split('.');
-    if (url.searchParams.get('error')) return fail(res, 'cancelled');
-    if (!state || state !== url.searchParams.get('state') || !url.searchParams.get('code')) return fail(res, 'expired');
+    // admin: started on /admin. Then only the admin emails get in, and no account is made for anyone else.
+    const [state, verifier, next, mode] = (readCookie(req, TRIP) || '').split('.'), admin = mode === 'admin';
+    if (url.searchParams.get('error')) return fail(res, 'cancelled', admin);
+    if (!state || state !== url.searchParams.get('state') || !url.searchParams.get('code')) return fail(res, 'expired', admin);
     const reply = await fetch(TOKEN, {
       method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ code: url.searchParams.get('code'), client_id: clientId, client_secret: clientSecret, redirect_uri: back, grant_type: 'authorization_code', code_verifier: verifier }),
@@ -61,10 +62,11 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
     // The token comes straight from Google over https, so its content can be read without checking the signature.
     let p = {}; try { p = JSON.parse(Buffer.from(reply.id_token.split('.')[1], 'base64url').toString('utf8')); } catch { return fail(res, 'google'); }
     const fresh = p.aud === clientId && ['https://accounts.google.com', 'accounts.google.com'].includes(p.iss) && p.exp * 1000 > Date.now();
-    if (!fresh || !p.sub) return fail(res, 'google');
-    if (p.email_verified !== true || !p.email) return fail(res, 'email');
+    if (!fresh || !p.sub) return fail(res, 'google', admin);
+    if (p.email_verified !== true || !p.email) return fail(res, 'email', admin);
+    if (admin && !owners.has(p.email.toLowerCase())) return fail(res, 'denied', true);
     const user = { google: p.sub, email: p.email, name: (p.name || p.email.split('@')[0]).slice(0, 80), image: typeof p.picture === 'string' && p.picture.startsWith('https://') ? p.picture : '' };
-    go(res, safeNext(Buffer.from(next || '', 'base64url').toString('utf8')), [...started(store.signIn(user), user), cookie(TRIP, '', 0)]);
+    go(res, safeNext(Buffer.from(next || '', 'base64url').toString('utf8')), [...started(store.signIn(user), user, true), cookie(TRIP, '', 0)]);
   }
 
   async function withPassword(req, res, kind) {
@@ -88,9 +90,11 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
 
   return {
     on: true, google,
+    owner: u => !!u.verified && owners.has(u.email.toLowerCase()), // has the Owner plan through ADMIN_EMAIL
     async user(req) {
       const token = readCookie(req, SESSION), u = token && store.sessionUser(token);
-      return u ? { ...u, admin: u.verified && owners.has(u.email.toLowerCase()) } : null;
+      // admin: has the Owner plan. panel: may open the admin panel, which needs a Google sign-in.
+      return u ? { ...u, admin: u.verified && owners.has(u.email.toLowerCase()), panel: u.viaGoogle && u.verified && owners.has(u.email.toLowerCase()) } : null;
     },
     // Everything under /auth/. Answers false for other addresses.
     async handle(req, res, url) {
@@ -113,10 +117,10 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
       if (req.method !== 'GET') return false;
       if (path === '/auth/google') {
         if (!google) { fail(res, 'off'); return true; }
-        const state = random(16), verifier = random(32), next = Buffer.from(safeNext(url.searchParams.get('next'))).toString('base64url');
+        const state = random(16), verifier = random(32), admin = url.searchParams.has('admin'), next = Buffer.from(admin ? '/admin' : safeNext(url.searchParams.get('next'))).toString('base64url');
         const to = new URL(GOOGLE);
         to.search = new URLSearchParams({ client_id: clientId, redirect_uri: back, response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
-        go(res, to.href, [cookie(TRIP, `${state}.${verifier}.${next}`, 600)]); return true;
+        go(res, to.href, [cookie(TRIP, `${state}.${verifier}.${next}${admin ? '.admin' : ''}`, 600)]); return true;
       }
       if (path === '/auth/google/callback') { if (!google) fail(res, 'off'); else await fromGoogle(req, res, url); return true; }
       return false;

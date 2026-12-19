@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, CreditCard, LayoutGrid, LoaderCircle, LogOut, Plus, Receipt, User } from 'lucide-react';
+import { Check, CreditCard, LayoutGrid, LoaderCircle, LogOut, Plus, Receipt, Shield, User } from 'lucide-react';
 import { api, getProjects, saveZip } from '@/lib/api';
 import { fromPage, getConfig, getMe, leftText, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
@@ -210,8 +210,9 @@ export default function Account() {
             </Go>
           ))}
         </nav>
+        {owner && <a href="/admin" className="mt-auto flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:bg-white/5 hover:text-ink"><Shield className="size-4.5" aria-hidden="true" />Admin panel</a>}
         {me?.user && (
-          <div className="mt-auto flex items-center gap-3 border-t border-line px-2 pt-4">
+          <div className={cn('flex items-center gap-3 border-t border-line px-2 pt-4', owner ? 'mt-3' : 'mt-auto')}>
             <Avatar user={me.user} className="size-9" />
             <div className="min-w-0 flex-1"><p translate="no" className="truncate text-sm font-medium">{me.user.name}</p><p className="truncate text-xs text-muted">{`${me.planName} plan`}</p></div>
             {!config.local && <button onClick={() => signOut()} aria-label="Sign out" title="Sign out" className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-green"><LogOut className="size-4" aria-hidden="true" /></button>}

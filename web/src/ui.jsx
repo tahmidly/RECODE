@@ -94,11 +94,11 @@ export function GoogleLogo({ className = 'size-5' }) {
   );
 }
 
-export function GoogleButton({ next, className }) {
+export function GoogleButton({ next, className, admin }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   async function go() {
     setBusy(true); setError('');
-    try { await signInWithGoogle(next); } catch (e) { setError(e.errors?.[0]?.longMessage || e.message); setBusy(false); }
+    try { await signInWithGoogle(next, admin); } catch (e) { setError(e.errors?.[0]?.longMessage || e.message); setBusy(false); }
   }
   return (
     <div className={className}>

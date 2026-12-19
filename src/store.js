@@ -37,6 +37,18 @@ export function openStore(file, now = Date.now) {
   `);
   // verified: Google (or Clerk before it) confirmed the email. Only then can it be an owner's address.
   add('users', 'password', 'TEXT'); add('users', 'verified', 'INTEGER NOT NULL DEFAULT 1');
+  // given: the email of the admin who gave this plan. Given plans count as plans but not as income.
+  add('payments', 'given', 'TEXT');
+  // google: 1 when the session started with Google. Only those sessions open the admin panel.
+  add('sessions', 'google', 'INTEGER');
+  // For the admin report. events: sign-ins and builds that failed or were cancelled.
+  // visits: one row per visitor per day. The visitor is a hash that changes every day, never an address or a cookie.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS events (kind TEXT NOT NULL, who TEXT, created INTEGER NOT NULL, url TEXT, detail TEXT);
+    CREATE INDEX IF NOT EXISTS events_kind ON events (kind, created);
+    CREATE INDEX IF NOT EXISTS events_who ON events (who, kind);
+    CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, visitor TEXT NOT NULL, first INTEGER NOT NULL, views INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day, visitor));
+  `);
   const one = (sql, ...a) => db.prepare(sql).get(...a), all = (sql, ...a) => db.prepare(sql).all(...a), run = (sql, ...a) => db.prepare(sql).run(...a);
   const together = work => { db.exec('BEGIN IMMEDIATE'); try { const r = work(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
@@ -52,10 +64,12 @@ export function openStore(file, now = Date.now) {
   }
 
   const hash = token => createHash('sha256').update(token).digest('base64url');
+  const event = (kind, who, url = null, detail = null) => run('INSERT INTO events (kind, who, created, url, detail) VALUES (?, ?, ?, ?, ?)', kind, who, now(), url, detail);
   const SESSION = 60 * 864e5; // 60 days, renewed while it is used
 
   return {
-    allowance,
+    allowance, event,
+    visit: (day, visitor) => run('INSERT INTO visits (day, visitor, first) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET views = views + 1', day, visitor, now()),
 
     // ---------- Sign-in ----------
     // The same Google account always gets the same id. The first sign-in of an older account finds it by its email.
@@ -77,11 +91,11 @@ export function openStore(file, now = Date.now) {
     }),
     passwordOf: email => one('SELECT id, password, name, image FROM users WHERE email = ? COLLATE NOCASE ORDER BY verified DESC, created LIMIT 1', email) || null,
     setPassword: (id, password) => run('UPDATE users SET password = ? WHERE id = ?', password, id),
-    newSession: user => { const token = randomBytes(32).toString('base64url'); run('INSERT INTO sessions (hash, user, ends) VALUES (?, ?, ?)', hash(token), user, now() + SESSION); return token; },
+    newSession: (user, google = false) => { event('signin', user); const token = randomBytes(32).toString('base64url'); run('INSERT INTO sessions (hash, user, ends, google) VALUES (?, ?, ?, ?)', hash(token), user, now() + SESSION, google ? 1 : 0); return token; },
     sessionUser: token => {
-      const s = one('SELECT s.hash, s.ends, u.id, u.email, u.name, u.image, u.verified, u.password IS NOT NULL AS hasPassword FROM sessions s JOIN users u ON u.id = s.user WHERE s.hash = ? AND s.ends > ?', hash(token), now());
+      const s = one('SELECT s.hash, s.ends, s.google AS viaGoogle, u.id, u.email, u.name, u.image, u.verified, u.password IS NOT NULL AS hasPassword FROM sessions s JOIN users u ON u.id = s.user WHERE s.hash = ? AND s.ends > ?', hash(token), now());
       if (s && s.ends - now() < SESSION / 2) run('UPDATE sessions SET ends = ? WHERE hash = ?', now() + SESSION, s.hash);
-      return s ? { id: s.id, email: s.email, name: s.name, image: s.image, verified: !!s.verified, hasPassword: !!s.hasPassword } : null;
+      return s ? { id: s.id, email: s.email, name: s.name, image: s.image, verified: !!s.verified, hasPassword: !!s.hasPassword, viaGoogle: !!s.viaGoogle } : null;
     },
     endSession: token => { run('DELETE FROM sessions WHERE hash = ?', hash(token)); run('DELETE FROM sessions WHERE ends < ?', now()); },
     // Accounts that were made with Clerk, so they keep their designs and payments
@@ -130,8 +144,8 @@ export function openStore(file, now = Date.now) {
       run('INSERT INTO designs (id, owner, name, created) VALUES (?, ?, ?, ?)', randomUUID(), owner, name, now());
       run(`UPDATE site_pages SET status = 'done', name = ?, error = NULL WHERE site = ? AND place = ?`, name, site, place);
     }),
-    pageFailed: (site, place, error) => run(`UPDATE site_pages SET status = 'failed', error = ? WHERE site = ? AND place = ?`, error, site, place),
-    pageStopped: (site, place) => run(`UPDATE site_pages SET status = 'stopped' WHERE site = ? AND place = ?`, site, place),
+    pageFailed: (site, place, error) => { run(`UPDATE site_pages SET status = 'failed', error = ? WHERE site = ? AND place = ?`, error, site, place); const p = one('SELECT s.owner, p.url FROM site_pages p JOIN sites s ON s.id = p.site WHERE p.site = ? AND p.place = ?', site, place); if (p) event('failed', p.owner, p.url, error); },
+    pageStopped: (site, place) => { run(`UPDATE site_pages SET status = 'stopped' WHERE site = ? AND place = ?`, site, place); const p = one('SELECT s.owner, p.url FROM site_pages p JOIN sites s ON s.id = p.site WHERE p.site = ? AND p.place = ?', site, place); if (p) event('cancelled', p.owner, p.url); },
     stopSite: site => run(`UPDATE site_pages SET status = 'stopped' WHERE site = ? AND status = 'waiting'`, site),
     resumeSite: site => run(`UPDATE site_pages SET status = 'waiting', error = NULL WHERE site = ? AND status IN ('failed', 'stopped')`, site),
 
@@ -190,5 +204,83 @@ export function openStore(file, now = Date.now) {
     usedElsewhere: p => !!one(`SELECT 1 x FROM payments WHERE trx_id = ? AND id <> ? AND status IN ('review', 'paid')`, p.trx_id, p.id),
     toCheck: () => one(`SELECT count(*) n FROM payments WHERE status = 'review'`).n,
     reject: id => run(`UPDATE payments SET status = 'rejected' WHERE id = ? AND status = 'review'`, id),
+
+    // ---------- The admin panel ----------
+    admin: {
+      // Counts for the overview, plus the times of recent sign-ups and designs so the page can draw them per day.
+      overview(since) {
+        const t = now(), week = t - 7 * DAY, month = t - 30 * DAY, live = "name IS NOT NULL AND name NOT LIKE 'gone:%'";
+        const active = all(`SELECT plan, given FROM payments WHERE status = 'paid' AND starts <= ? AND ends > ?`, t, t);
+        const plans = {}; for (const p of active) plans[p.plan] = (plans[p.plan] || 0) + 1;
+        return {
+          users: one('SELECT count(*) n FROM users').n, usersWeek: one('SELECT count(*) n FROM users WHERE created >= ?', week).n,
+          designs: one(`SELECT count(*) n FROM designs WHERE ${live} AND deleted IS NULL`).n, designsWeek: one(`SELECT count(*) n FROM designs WHERE ${live} AND deleted IS NULL AND created >= ?`, week).n,
+          active: active.length, gifted: active.filter(p => p.given).length, plans,
+          income: one(`SELECT coalesce(sum(amount), 0) n FROM payments WHERE status = 'paid' AND given IS NULL`).n,
+          incomeMonth: one(`SELECT coalesce(sum(amount), 0) n FROM payments WHERE status = 'paid' AND given IS NULL AND created >= ?`, month).n,
+          toCheck: one(`SELECT count(*) n FROM payments WHERE status = 'review'`).n,
+          sites: one('SELECT count(*) n FROM sites WHERE deleted IS NULL').n,
+          designTimes: all(`SELECT created FROM designs WHERE ${live} AND deleted IS NULL AND created >= ?`, since).map(d => d.created),
+          userTimes: all('SELECT created FROM users WHERE created >= ?', since).map(u => u.created),
+        };
+      },
+      users: () => all(`SELECT u.id, u.email, u.name, u.image, u.created, u.google IS NOT NULL AS google, u.password IS NOT NULL AS password, u.verified,
+          (SELECT count(*) FROM designs d WHERE d.owner = u.id AND d.name IS NOT NULL AND d.name NOT LIKE 'gone:%' AND d.deleted IS NULL) AS designs,
+          (SELECT max(created) FROM designs d WHERE d.owner = u.id AND d.name IS NOT NULL) AS lastDesign,
+          (SELECT count(*) FROM downloads w WHERE w.owner = u.id) AS downloads,
+          (SELECT coalesce(sum(amount), 0) FROM payments p WHERE p.owner = u.id AND p.status = 'paid' AND p.given IS NULL) AS spent,
+          (SELECT count(*) FROM events e WHERE e.who = u.id AND e.kind = 'failed') AS failed,
+          coalesce((SELECT max(created) FROM events e WHERE e.who = u.id AND e.kind = 'signin'), (SELECT max(ends) - 60 * 86400000 FROM sessions s WHERE s.user = u.id)) AS seen
+        FROM users u ORDER BY u.created DESC`).map(u => {
+        const p = running(u.id);
+        return { ...u, google: !!u.google, password: !!u.password, verified: !!u.verified, plan: p ? { id: p.id, plan: p.plan, ends: p.ends, given: p.given } : null };
+      }),
+      designs: (limit = 600) => all(`SELECT d.name, d.owner, d.created, d.deleted, u.name AS ownerName, u.email AS ownerEmail FROM designs d LEFT JOIN users u ON u.id = d.owner
+        WHERE d.name IS NOT NULL AND d.name NOT LIKE 'gone:%' ORDER BY d.created DESC LIMIT ?`, limit),
+      subscriptions: () => all(`SELECT p.id, p.owner, p.plan, p.amount, p.given, p.trx_id AS trx, p.created, p.starts, p.ends, u.name, u.email, u.image
+        FROM payments p LEFT JOIN users u ON u.id = p.owner WHERE p.status = 'paid' ORDER BY p.ends DESC LIMIT 300`).map(p => ({ ...p, active: p.starts <= now() && p.ends > now(), waiting: p.starts > now() })),
+      user: id => one('SELECT id, email, name FROM users WHERE id = ?', id) || null,
+      // Everything one person did, for their page in the admin panel.
+      activity: id => ({
+        designs: all('SELECT name, created, deleted FROM designs WHERE owner = ? AND name IS NOT NULL ORDER BY created DESC', id),
+        downloads: all('SELECT name, created FROM downloads WHERE owner = ? ORDER BY created DESC', id),
+        payments: all('SELECT id, plan, amount, status, trx_id AS trx, created, starts, ends, given FROM payments WHERE owner = ? ORDER BY created DESC', id),
+        sites: all('SELECT id, url, title, created, deleted FROM sites WHERE owner = ? ORDER BY created DESC', id),
+        events: all('SELECT kind, created, url, detail FROM events WHERE who = ? ORDER BY created DESC LIMIT 300', id),
+      }),
+      // Everything since a moment: visits, sign-ups, sign-ins, builds that finished, failed or were cancelled, per day too.
+      // Finished builds and sign-ups come from the designs and users, so they go back to the start. The rest is recorded from the day events began.
+      report(since) {
+        const live = "name IS NOT NULL", count = (kind) => one('SELECT count(*) n FROM events WHERE kind = ? AND created >= ?', kind, since).n;
+        const local = col => `date(${col} / 1000, 'unixepoch', 'localtime')`, days = {};
+        const put = (rows, key) => { for (const r of rows) (days[r.day] ||= { day: r.day, visitors: 0, views: 0, signups: 0, signins: 0, built: 0, failed: 0, cancelled: 0 })[key] = r.n; };
+        put(all('SELECT day, count(*) n FROM visits WHERE first >= ? GROUP BY day', since), 'visitors');
+        put(all('SELECT day, sum(views) n FROM visits WHERE first >= ? GROUP BY day', since), 'views');
+        put(all(`SELECT ${local('created')} day, count(*) n FROM users WHERE created >= ? GROUP BY day`, since), 'signups');
+        put(all(`SELECT ${local('created')} day, count(*) n FROM designs WHERE ${live} AND created >= ? GROUP BY day`, since), 'built');
+        for (const k of ['signin', 'failed', 'cancelled']) put(all(`SELECT ${local('created')} day, count(*) n FROM events WHERE kind = ? AND created >= ? GROUP BY day`, k, since), k === 'signin' ? 'signins' : k);
+        const visits = one('SELECT count(*) n, coalesce(sum(views), 0) v FROM visits WHERE first >= ?', since);
+        return {
+          visitors: visits.n, views: visits.v,
+          signups: one('SELECT count(*) n FROM users WHERE created >= ?', since).n,
+          signins: count('signin'), signedIn: one(`SELECT count(DISTINCT who) n FROM events WHERE kind = 'signin' AND created >= ?`, since).n,
+          built: one(`SELECT count(*) n FROM designs WHERE ${live} AND created >= ?`, since).n,
+          builders: one(`SELECT count(DISTINCT owner) n FROM designs WHERE ${live} AND created >= ?`, since).n,
+          failed: count('failed'), cancelled: count('cancelled'),
+          recordedFrom: one("SELECT min(t) t FROM (SELECT min(created) t FROM events UNION ALL SELECT min(first) FROM visits)").t,
+          days: Object.values(days).sort((a, b) => (a.day < b.day ? 1 : -1)),
+          failures: all(`SELECT e.created, e.url, e.detail, u.name, u.email FROM events e LEFT JOIN users u ON u.id = e.who WHERE e.kind = 'failed' AND e.created >= ? ORDER BY e.created DESC LIMIT 50`, since),
+        };
+      },
+      // A plan the person already has goes on after its last day. Any other plan starts now.
+      give: (owner, plan, days, by) => together(() => {
+        const after = one(`SELECT max(ends) e FROM payments WHERE owner = ? AND plan = ? AND status = 'paid' AND ends > ?`, owner, plan.id, now()).e;
+        const starts = after || now();
+        run(`INSERT INTO payments (id, owner, plan, amount, status, created, starts, ends, given) VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?)`, randomUUID(), owner, plan.id, plan.price, now(), starts, starts + days * DAY, by);
+        return { starts, ends: starts + days * DAY };
+      }),
+      // Ends every plan of a person today, also ones that were still to come. Their payments stay in the list.
+      end: owner => run(`UPDATE payments SET ends = ?, starts = min(starts, ?) WHERE owner = ? AND status = 'paid' AND ends > ?`, now(), now(), owner, now()).changes,
+    },
   };
 }

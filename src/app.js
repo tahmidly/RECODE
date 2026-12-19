@@ -18,7 +18,7 @@ const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
 const sendPublic = createStatic(PUBLIC);
 const EDITABLE = { html: 'index.html', css: 'css/style.css' };
 const TRASH_DAYS = 30; // how long a deleted design can be restored
-const APP_PAGES = ['studio', 'account', 'sign-in'];
+const APP_PAGES = ['studio', 'account', 'sign-in', 'admin'];
 const inside = (base, rel) => { const p = path.resolve(base, '.' + path.sep + rel); return p.startsWith(base + path.sep) ? p : null; };
 const finite = n => (Number.isFinite(n) ? n : null); // JSON has no Infinity: null means no limit
 const refuse = (code, error, reason) => Object.assign(new Error(error), { status: code, reason });
@@ -114,7 +114,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     jobs.set(id, job);
     job.skip = steps => { job.off = [...new Set([...job.off, ...steps])]; job.skipper.dispatchEvent(new CustomEvent('skip', { detail: steps })); emit({ type: 'off', off: job.off }); };
     const emit = e => { job.log.push(e); for (const c of job.clients) c.write(`id: ${job.log.length}\ndata: ${JSON.stringify(e)}\n\n`); };
-    const finish = e => { if (job.done) return; emit(e); job.done = true; job.body = null; job.failed = e.type === 'error'; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
+    const finish = e => { if (job.done) return; if (line === 'convert' && url && e.type === 'error') store.event(e.cancelled ? 'cancelled' : 'failed', owner, url, e.cancelled ? null : e.text); emit(e); job.done = true; job.body = null; job.failed = e.type === 'error'; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
     if (job.off) emit({ type: 'off', off: job.off });
     let started = false; const { signal } = job.stop, cancelled = { type: 'error', text: 'Cancelled', cancelled: true };
     signal.addEventListener('abort', () => { if (!started) { onCancel?.(); finish(cancelled); lines[line].leave(turn); } });
@@ -126,10 +126,10 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
 
   // ---------- Who is asking ----------
   async function identify(req, res) {
-    if (local) return { id: 'local', user: { name: 'You', email: '', image: '' }, admin: true, all: true };
+    if (local) return { id: 'local', user: { name: 'You', email: '', image: '' }, admin: true, panel: true, all: true };
     const guest = /(?:^|;\s*)recode_guest=([0-9a-f-]{36})/.exec(req.headers.cookie || '')?.[1], user = await auth.user(req);
     if (user) {
-      const who = { id: user.id, user, admin: user.admin };
+      const who = { id: user.id, user, admin: user.admin, panel: user.panel };
       if (guest) store.adopt(`guest:${guest}`, who);
       return who;
     }
@@ -268,6 +268,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, sites: !!a.plan.sites,
       ...(full && who.user ? { payments: store.payments(who.id), payTo: pay ? null : number } : {}),
       ...(who.admin ? { toCheck: store.toCheck() } : {}),
+      ...(who.panel ? { panel: true } : {}),
     };
   }
 
@@ -278,12 +279,62 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       : who.user && page === 'sign-in' ? (/^\/(?![/\\])/.test(next || '') ? next : '/account') : null;
     if (to) { res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end(); }
     const boot = { config: config(), me: await meOf(who, page === 'account') };
-    if (page !== 'sign-in') boot.projects = await listProjects(who);
+    if (page !== 'sign-in' && page !== 'admin') boot.projects = await listProjects(who);
     if (page === 'account') boot.sites = sitesOf(who);
     await sendPublic(req, res, path.join(PUBLIC, 'index.html'), { boot });
   }
 
-  async function api(req, res, url, [what, name, which]) {
+  // ---------- The admin panel. Only owners (ADMIN_EMAIL) get past the first line. ----------
+  const SHOWN_DAYS = 30;
+  async function designFacts(d) {
+    const r = await fs.readFile(path.join(output, d.name, 'report', 'result.json'), 'utf8').then(JSON.parse, () => null);
+    return { ...d, title: r?.title || '', url: r?.url || '', match: r?.match ?? null, base: r && !d.deleted ? pass(d.name, true) : null };
+  }
+  const withOwner = u => ({ ...u, owner: !!auth.owner?.(u) });
+  // A visit counts once per visitor per day. The visitor is a keyed hash of the day, the address and the browser,
+  // so nobody can be followed from one day to the next and no address is kept. Bots and scripts are left out.
+  const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|curl|wget|python|node|go-http|headless|lighthouse|monitor/i;
+  function countVisit(req) {
+    const agent = req.headers['user-agent'] || ''; if (!agent || BOT.test(agent)) return;
+    const day = new Date().toLocaleDateString('sv'), address = req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '';
+    try { store.visit(day, sign(`visit|${day}|${address}|${agent}`).slice(0, 16)); } catch (e) { console.error('Visit:', e.message); }
+  }
+  async function adminApi(req, res, who, [part, id, action]) {
+    if (!who.panel) throw refuse(404, 'Not found');
+    if (req.method === 'GET' && part === 'overview') {
+      const users = store.admin.users();
+      const building = [...jobs.values()].filter(j => j.url && !j.done).map(j => ({ url: j.url, seconds: j.since ? Math.round((Date.now() - j.since) / 1000) : null, queue: j.since ? null : j.queue ?? null, owner: users.find(u => u.id === j.owner)?.name || 'Guest' }));
+      return json(res, 200, { ...store.admin.overview(Date.now() - SHOWN_DAYS * 864e5), days: SHOWN_DAYS, building, newest: users.slice(0, 5).map(withOwner), latest: await Promise.all(store.admin.designs(40).filter(d => !d.deleted).slice(0, 6).map(designFacts)) });
+    }
+    if (req.method === 'GET' && part === 'report') {
+      const days = new URL(req.url, 'http://x').searchParams.get('days') || '30', today = new Date(); today.setHours(0, 0, 0, 0);
+      const since = days === 'all' ? 0 : days === 'today' ? today.getTime() : Date.now() - Math.min(Math.max(Number(days) || 30, 1), 3650) * 864e5;
+      return json(res, 200, store.admin.report(since));
+    }
+    if (req.method === 'GET' && part === 'users' && id) {
+      const u = store.admin.users().find(x => x.id === id);
+      if (!u) return json(res, 404, { error: 'That person was not found.' });
+      const a = store.admin.activity(id);
+      return json(res, 200, { user: withOwner(u), ...a, designs: await Promise.all(a.designs.map(d => designFacts({ ...d, owner: id }))) });
+    }
+    if (req.method === 'GET' && part === 'users') return json(res, 200, store.admin.users().map(withOwner));
+    if (req.method === 'GET' && part === 'designs') return json(res, 200, await Promise.all(store.admin.designs().map(designFacts)));
+    if (req.method === 'GET' && part === 'subscriptions') return json(res, 200, store.admin.subscriptions());
+    if (req.method === 'POST' && part === 'users') {
+      const person = store.admin.user(id || '');
+      if (!person) throw refuse(404, 'That person was not found.');
+      if (action === 'give') {
+        const body = await readJson(req), plan = Object.hasOwn(PAID, body.plan || '') ? PAID[body.plan] : null, days = Number(body.days);
+        if (!plan) throw refuse(400, 'Choose Starter, Plus or Premium.');
+        if (!Number.isInteger(days) || days < 1 || days > 3650) throw refuse(400, 'Days must be a whole number from 1 to 3650.');
+        return json(res, 200, store.admin.give(person.id, plan, days, who.user?.email || 'local'));
+      }
+      if (action === 'end') return json(res, 200, { ended: store.admin.end(person.id) });
+    }
+    throw refuse(404, 'Not found');
+  }
+
+  async function api(req, res, url, [what, name, which, extra]) {
     if (what === 'config') return json(res, 200, config());
     if (what === 'jobs' && which !== 'cancel' && which !== 'skip') {
       const job = jobs.get(name);
@@ -316,6 +367,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (what === 'sites') return json(res, 200, sitesOf(who));
     if (what === 'site') return await siteApi(req, res, who, [name, which]);
     if (what === 'projects') return json(res, 200, await listProjects(who));
+    if (what === 'admin') return await adminApi(req, res, who, [name, which, extra]);
     if (what === 'convert' && req.method === 'POST') {
       if (!who.user) throw refuse(401, 'Sign in with Google to build a page.', 'signin');
       const body = await readJson(req), target = readUrl(body.url), options = readOptions(body.options);
@@ -421,6 +473,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (!hosts.includes(req.headers.host)) return json(res, 403, { error: 'Forbidden' });
       if (req.method !== 'GET' && !origins.includes(req.headers.origin)) return json(res, 403, { error: 'Forbidden' });
       const url = new URL(req.url, 'http://localhost'), parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+      if (req.method === 'GET' && (!parts.length || (parts.length === 1 && ['privacy', 'terms'].includes(parts[0])) || APP_PAGES.includes(parts[0]))) countVisit(req);
       if (parts[0] === 'api') return await api(req, res, url, parts.slice(1));
       if (parts[0] === 'auth') { if (!await auth.handle?.(req, res, url)) json(res, 404, { error: 'Not found' }); return; }
       if (APP_PAGES.includes(parts[0])) return await appPage(req, res, url, parts[0]);
