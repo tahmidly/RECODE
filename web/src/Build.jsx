@@ -3,6 +3,7 @@ import { ChevronDown, Download, LoaderCircle, X } from 'lucide-react';
 import { api, cancelJob, followJob, host, runJob, startJob } from '@/lib/api';
 import { savedOptions } from '@/lib/options';
 import { cn } from '@/lib/utils';
+import Tip from './Tip.jsx';
 import { asIs, box, button, Formats, shortPath, Waiting } from './ui.jsx';
 import { LiveBuild, PageList, partDone, Scores, widthsOf } from './Building.jsx';
 import Compare from './Compare.jsx';
@@ -188,6 +189,8 @@ export default function Build({ me, sites, projects, reload, download, downloadS
       {step === 'ready' && <Ready page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} go={go} reward={me.invite?.reward} onShare={me.user?.email ? () => setSharing(projects.find(p => p.name === result.name) || result) : undefined} />}
       <ShareDialog page={sharing} onChange={reload} onClose={() => setSharing(null)} />
       {step === 'form' && <Recent projects={projects} go={go} />}
+      {/* The Speed popup: on the dashboard for people who made designs before, or when a new design is ready. Once per person. */}
+      {(step === 'form' || step === 'ready') && <Tip name={step === 'ready' ? result?.name || finished?.id || 'design' : 'dashboard'} fresh={step === 'ready'} me={me} />}
     </div>
   );
 }

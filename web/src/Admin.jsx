@@ -302,6 +302,7 @@ function Report({ r, period, setPeriod }) {
           </div>
         ) : <p className="px-5 pt-3 pb-6 text-sm text-muted sm:px-6">Nothing happened in this period.</p>}
       </section>
+      {r.tips && <Speeds r={r} />}
       <section aria-labelledby="failures" className={card}>
         <h2 id="failures" className="font-medium">Failed builds</h2>
         {r.failures.length ? (
@@ -317,6 +318,40 @@ function Report({ r, period, setPeriod }) {
         ) : <p className="mt-3 text-sm text-muted">No failed builds in this period.</p>}
       </section>
     </div>
+  );
+}
+
+// What people chose in the Speed popup after a build, and the transactions they sent
+function Speeds({ r }) {
+  const t = r.tips, pct = n => (t.shown ? `${Math.round((n / t.shown) * 100)}% of popups` : 'No popups yet');
+  return (
+    <section aria-labelledby="speeds" className={card}>
+      <h2 id="speeds" className="font-medium">Speed popup</h2>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Shown" value={t.shown} note="After a finished design" />
+        <Stat label="Clicked “৩০ টাকা পাঠাচ্ছি”" value={t.send} note={pct(t.send)} />
+        <Stat label="Clicked “পরে দেব”" value={t.later} note={pct(t.later)} />
+        <Stat label="Closed" value={t.close} note={`${t.copy} copied the number`} />
+      </div>
+      <h3 className="mt-6 text-sm font-medium">Said they sent a Speed <span className="text-muted">({r.speeds.length})</span></h3>
+      {r.speeds.length ? (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[620px] text-sm">
+            <thead><tr className="border-b border-line text-left text-muted"><th scope="col" className="py-2 pr-4 font-normal">When</th><th scope="col" className="py-2 pr-4 font-normal">Name they gave</th><th scope="col" className="py-2 pr-4 font-normal">Account</th><th scope="col" className="py-2 font-normal">Design</th></tr></thead>
+            <tbody className="divide-y divide-line">
+              {r.speeds.map((p, i) => (
+                <tr key={i}>
+                  <td className="py-2.5 pr-4 whitespace-nowrap text-muted">{when(p.created)}</td>
+                  <td translate="no" className="py-2.5 pr-4">{p.gave}</td>
+                  <td translate="no" className="py-2.5 pr-4 text-muted">{p.name ? `${p.name} (${p.email})` : 'Unknown'}</td>
+                  <td translate="no" className="py-2.5 text-muted">{p.design || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="mt-2 text-sm text-muted">Nobody in this period. Check the names against your bKash statement.</p>}
+    </section>
   );
 }
 

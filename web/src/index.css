@@ -81,3 +81,63 @@ select option { color: #fff; background: #0b100e; }
   .btn-line:not(:disabled):hover { translate: 0 -2px; color: var(--color-green); border-color: var(--color-green); background-color: rgb(46 245 142 / 0.1); }
 }
 @media (prefers-reduced-motion: reduce) { .btn-green, .btn-line { transition: none !important; translate: none !important; } .btn-green::after { display: none; } }
+
+/* The thank-you popup after a build: a sunny cartoon meadow that moves, a party-popper burst, and the little brother with his Speed */
+dialog.tip[open] { animation: tip-in 0.55s cubic-bezier(0.34, 1.45, 0.64, 1); }
+@keyframes tip-in { from { opacity: 0; translate: 0 26px; scale: 0.9; } }
+.tip-card { background: #62cdfa; box-shadow: 0 30px 90px -18px rgb(0 0 0 / 0.7); }
+.tip-scene { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+/* English letters and numbers in the site font (Geist), Bangla in Noto Serif Bengali: the browser picks per letter */
+.tip-bn, .tip-bn button, .tip-bn input { font-family: 'Geist Variable', 'Noto Serif Bengali Variable', 'Noto Serif Bengali', serif; }
+/* One plain weight everywhere in the popup, as asked: Noto Serif Bengali, regular */
+.tip-bn, .tip-bn *, .tip-bn h2 { font-weight: 400 !important; font-style: normal; }
+.tip-bn button { font-weight: 700 !important; }
+.tip-gift { animation: tip-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.2s both; }
+@keyframes tip-pop { from { opacity: 0; scale: 0.6; } }
+.tip-bn input.font-mono { font-family: var(--font-mono, ui-monospace), monospace; }
+.tip-panel { box-shadow: 0 -6px 0 rgb(255 255 255 / 0.55), 0 12px 30px -10px rgb(20 60 30 / 0.45); }
+.tip-go { color: #fff; background: linear-gradient(#2fd16c, #1ea653); box-shadow: 0 5px 0 #157a3c, 0 10px 18px -6px rgb(21 122 60 / 0.6); transition: translate 0.15s, box-shadow 0.15s; text-shadow: 0 1px 1px rgb(0 0 0 / 0.2); }
+.tip-go:not(:disabled):hover { translate: 0 -2px; box-shadow: 0 7px 0 #157a3c, 0 14px 22px -6px rgb(21 122 60 / 0.6); }
+.tip-go:not(:disabled):active { translate: 0 4px; box-shadow: 0 1px 0 #157a3c; }
+.tip-sunrays { animation: tip-spin 40s linear infinite; }
+.tip-sunglow { animation: tip-pulse 3.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.tip-cloud.one { animation: tip-cloud 16s ease-in-out infinite alternate; }
+.tip-cloud.two { animation: tip-cloud 21s ease-in-out -6s infinite alternate-reverse; }
+.tip-cloud.three { animation: tip-cloud 18s ease-in-out -3s infinite alternate; }
+.tip-birds { animation: tip-fly 15s linear infinite; }
+.tip-tree { transform-box: fill-box; transform-origin: 40% 100%; animation: tip-sway 4.5s ease-in-out infinite; }
+.tip-tufts path { transform-box: fill-box; transform-origin: 50% 100%; animation: tip-sway 2.2s ease-in-out infinite; }
+.tip-water path { animation: tip-shimmer 2.6s ease-in-out infinite; }
+@keyframes tip-spin { to { rotate: 360deg; } }
+@keyframes tip-pulse { 50% { scale: 1.12; opacity: 0.85; } }
+@keyframes tip-cloud { to { translate: 46px 0; } }
+@keyframes tip-fly { from { translate: -80px 10px; } 50% { translate: 260px -14px; } to { translate: 620px 6px; } }
+@keyframes tip-sway { 0%, 100% { rotate: -1.6deg; } 50% { rotate: 1.6deg; } }
+@keyframes tip-shimmer { 50% { opacity: 0.3; translate: 8px 0; } }
+.tip-brother { filter: drop-shadow(0 6px 10px rgb(10 60 20 / 0.35)); }
+.tip-brother.happy { animation: tip-jump 0.9s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
+.tip-brother.happy .tip-can { animation-duration: 0.6s; }
+.tip-hearts path { transform-box: fill-box; transform-origin: center; animation: tip-heart 1.8s ease-out infinite; }
+.tip-hearts path:nth-child(2) { animation-delay: 0.6s; } .tip-hearts path:nth-child(3) { animation-delay: 1.2s; }
+@keyframes tip-jump { 0%, 100% { translate: 0 0; } 35% { translate: 0 -10px; } 55% { translate: 0 0; } 65% { translate: 0 -3px; } }
+@keyframes tip-heart { 0% { opacity: 0; translate: 0 8px; scale: 0.4; } 25% { opacity: 1; scale: 1.1; } 100% { opacity: 0; translate: 0 -22px; scale: 0.9; } }
+.tip-brother .tip-head { transform-origin: 96px 110px; animation: tip-bob 2.4s ease-in-out infinite; }
+.tip-brother .tip-can { transform-origin: 148px 102px; animation: tip-wiggle 1.6s ease-in-out infinite; }
+.tip-brother .tip-sparks { animation: tip-spark 1.6s ease-in-out infinite; }
+.tip-brother .tip-eyes { transform-origin: 96px 77px; animation: tip-blink 4s infinite; }
+@keyframes tip-bob { 50% { rotate: -4deg; translate: 0 -2px; } }
+@keyframes tip-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: 9deg; } 75% { rotate: -7deg; } }
+@keyframes tip-spark { 50% { opacity: 0.25; } }
+@keyframes tip-blink { 0%, 46%, 50%, 100% { scale: 1 1; } 48% { scale: 1 0.1; } }
+/* Confetti: squiggles, dots and bars shoot up from both bottom corners, tumble and fall; a few keep drizzling */
+.tip-confetti { position: absolute; inset: 0; z-index: 15; pointer-events: none; }
+.tip-confetti i { position: absolute; left: var(--sx); bottom: 6%; display: block; opacity: 0; animation: tip-burst var(--t) cubic-bezier(0.15, 0.7, 0.35, 1) var(--d) 1 both; }
+.tip-confetti i.dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.tip-confetti i.bar { width: 6px; height: 13px; border-radius: 2px; background: currentColor; }
+.tip-confetti i.drizzle { bottom: auto; top: -16px; animation: tip-rain var(--t) linear var(--d) infinite; }
+@keyframes tip-burst {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(0.4); }
+  35% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(calc(var(--r) * 0.5)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 1.35), calc(var(--y) + 520px)) rotate(var(--r)) scale(1); } }
+@keyframes tip-rain { 0% { opacity: 0; transform: translate(0, 0) rotate(0deg); } 10% { opacity: 0.9; } 40% { opacity: 0.9; } 55%, 100% { opacity: 0; transform: translate(var(--x), 640px) rotate(var(--r)); } }
+@media (prefers-reduced-motion: reduce) { .tip-brother, .tip-brother *, dialog.tip[open], .tip-confetti i, .tip-scene * { animation: none !important; } .tip-confetti { display: none; } }

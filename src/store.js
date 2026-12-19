@@ -83,6 +83,7 @@ export function openStore(file, now = Date.now) {
   const DHAKA = 6 * 3600e3;
   const month = at => { const d = new Date(at + DHAKA); return [Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - DHAKA, Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - DHAKA]; };
 
+  const SPEED_GIFT = 3; // bonus builds for a Speed, once a month
   function allowance(who) {
     const paid = who.user && !who.admin ? running(who.id) : null;
     const plan = who.admin ? ADMIN : paid ? PAID[paid.plan] : who.user ? FREE : GUEST;
@@ -167,7 +168,20 @@ export function openStore(file, now = Date.now) {
   // The counts are subqueries, so the whole list is slow with thousands of people: it is kept for 30 seconds (and dropped when someone signs up or a plan starts or ends). One person is asked for alone.
   let listed = null;
   return {
-    allowance, event, browserHash, noteBrowser, inviterOf: code => { const i = inviterOf(code); return i ? { id: i.id, name: firstName(i.name) } : null; }, codeOf,
+    allowance, event,
+    // The Speed popup after a build: one record per person, design and choice, so a double click counts once.
+    tipped: (who, design, choice) => { if (!one("SELECT 1 x FROM events WHERE kind = 'tip' AND who = ? AND url IS ? AND detail = ?", who, design, choice)) event('tip', who, design, choice); },
+    // The Speed popup shows once per person, ever: to anyone who has made a design and has not seen it yet.
+    tipDue: who => !!one("SELECT 1 x FROM designs WHERE owner = ? AND name IS NOT NULL AND name NOT LIKE 'gone:%'", who) && !one("SELECT 1 x FROM events WHERE kind = 'tip' AND who = ? AND detail = 'shown'", who),
+    // A Speed someone says they sent, with the name they gave (their email is the account's).
+    // The first one in a month (Dhaka time) brings 3 bonus builds. Gives back how many it brought.
+    speed: (who, design, name) => together(() => {
+      const gift = one("SELECT 1 x FROM credits WHERE owner = ? AND reason = 'speed' AND created >= ?", who, month(now())[0]) ? 0 : SPEED_GIFT;
+      event('speed', who, design, JSON.stringify({ name }));
+      if (gift) run("INSERT INTO credits (owner, amount, reason, ref, created) VALUES (?, ?, 'speed', ?, ?)", who, gift, design, now());
+      return { gift };
+    }),
+    browserHash, noteBrowser, inviterOf: code => { const i = inviterOf(code); return i ? { id: i.id, name: firstName(i.name) } : null; }, codeOf,
     visit: (day, visitor) => run('INSERT INTO visits (day, visitor, first) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET views = views + 1', day, visitor, now()),
 
     // ---------- Sign-in ----------
@@ -417,6 +431,9 @@ export function openStore(file, now = Date.now) {
           recordedFrom: one("SELECT min(t) t FROM (SELECT min(created) t FROM events UNION ALL SELECT min(first) FROM visits)").t,
           days: Object.values(days).sort((a, b) => (a.day < b.day ? 1 : -1)),
           failures: all(`SELECT e.created, e.url, e.detail, u.name, u.email FROM events e LEFT JOIN users u ON u.id = e.who WHERE e.kind = 'failed' AND e.created >= ? ORDER BY e.created DESC LIMIT 50`, since),
+          tips: Object.fromEntries(['shown', 'later', 'send', 'copy', 'close'].map(k => [k, one("SELECT count(*) n FROM events WHERE kind = 'tip' AND detail = ? AND created >= ?", k, since).n])),
+          speeds: all(`SELECT e.created, e.url design, e.detail, u.name, u.email FROM events e LEFT JOIN users u ON u.id = e.who WHERE e.kind = 'speed' AND e.created >= ? ORDER BY e.created DESC LIMIT 100`, since)
+            .map(({ detail, ...r }) => { let d = {}; try { d = JSON.parse(detail); } catch { /* old row */ } return { ...r, gave: d.name }; }),
         };
       },
       // A plan the person already has goes on after its last day. Any other plan starts now.

@@ -298,7 +298,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
 
   const sitesOf = who => store.sites(who.id).map(s => { const n = live.get(s.id); if (!n && turns.has(s.id)) return { ...s, queue: lines.convert.place(turns.get(s.id)) }; return n ? { ...s, live: { url: n.url, off: n.off, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; });
-  const config = () => ({ google: !!auth.google, passwords: !!auth.passwords, payments: !!(pay || number), local });
+  const config = () => ({ google: !!auth.google, passwords: !!auth.passwords, payments: !!(pay || number), tipTo: number, local });
   // Null for people without a stored account. The link is /r/<code>.
   const inviteOf = who => { const i = store.invite(who.id); return i && { ...i, link: `${home.origin}/r/${i.code}`, gift: REFER.gift, reward: REFER.reward }; };
   async function meOf(who, full) {
@@ -307,6 +307,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     return {
       job: job && { id: job.id, url: job.url, seconds: job.since ? Math.round((Date.now() - job.since) / 1000) : 0, log: job.log.filter(e => e.type === 'log').map(e => e.text), off: job.off, queue: job.queue, picture: job.picture },
       user: who.user && { name: who.user.name, email: who.user.email, image: who.user.image, password: !!who.user.hasPassword, google: !!who.user.verified },
+      tip: !!(number && who.user && (!who.admin || local) && store.tipDue(who.id)),
       plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left + a.bonus),
       downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, renews: a.renews, sites: !!a.plan.sites,
       bonus: a.bonus,
@@ -470,6 +471,20 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     const who = await identify(req, res);
     if (what === 'invite') { const i = who.user && !local && inviteOf(who); if (!i) throw refuse(401, 'Sign in with Google to invite friends.', 'signin'); return json(res, 200, i); }
     if (what === 'me') return json(res, 200, await meOf(who, url.searchParams.has('full')));
+    // What someone chose in the Speed popup, for the admin report
+    if (what === 'tip' && req.method === 'POST') {
+      const body = await readJson(req), choice = String(body.choice || ''), design = String(body.design || '').slice(0, 120) || null;
+      if (choice === 'paid') {
+        if (!who.user) throw refuse(401, 'Sign in first.');
+        // The email is the account's own. Only the name the Speed was sent under is asked for.
+        const name = String(body.name || '').trim().slice(0, 60);
+        if (!name) throw refuse(400, 'Write your name.');
+        return json(res, 200, { saved: true, gift: store.speed(who.id, design, name).gift });
+      }
+      if (!['shown', 'later', 'send', 'copy', 'close'].includes(choice)) throw refuse(400, 'Unknown choice');
+      if (who.user) store.tipped(who.id, design, choice);
+      return json(res, 200, { saved: !!who.user });
+    }
     if (what === 'jobs' && req.method === 'POST') {
       const job = jobs.get(name);
       if (!job?.url || job.owner !== who.id) throw refuse(404, 'Job not found');
