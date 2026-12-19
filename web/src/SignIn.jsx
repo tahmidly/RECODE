@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, LoaderCircle, MailCheck } from 'lucide-react';
+import { ArrowLeft, Code, Eye, EyeOff, Gift, Link2, LoaderCircle, MailCheck } from 'lucide-react';
 import { confirmCode, resendCode, safeNext, withPassword, getConfig } from '@/lib/account';
 import { GoogleButton, LangSwitch } from './ui.jsx';
 
@@ -96,7 +96,14 @@ function CodeStep({ email, wait: firstWait, next, back, given = '' }) {
 
 // Only Google for now: email and password sign-in is off on the server (PASSWORD_SIGNIN).
 // An account made with a password opens with Google when the email is the same.
-function GoogleOnly({ next, error }) {
+// One button alone looks empty, so the side also says what the account gives.
+const GIVES = [
+  [Link2, 'Paste any link', 'A page from any public website.'],
+  [Code, 'Get code you can edit', 'HTML and CSS, or Next.js with Tailwind.'],
+  [Gift, '5 free designs every month', 'No card needed. Invite a friend for more.'],
+];
+
+function GoogleOnly({ next, error, pending, back }) {
   return (
     <div className="glow flex min-h-screen flex-col">
       <header className="flex h-16 items-center justify-end px-5"><LangSwitch /></header>
@@ -105,12 +112,24 @@ function GoogleOnly({ next, error }) {
           <Picture />
           <div className="flex flex-col justify-center px-4 py-8 sm:px-10 md:py-10">
             <a href="/" translate="no" className="mb-8 flex items-center gap-2.5 text-lg font-bold md:hidden"><img src="/brand/recode-mark.svg" alt="" className="size-8" />RECODE</a>
+            {pending ? <CodeStep email={pending.email} wait={pending.wait} given={pending.code} next={next} back={back} /> : <>
             <h1 className="text-[2rem] leading-tight font-medium tracking-tight">Welcome to RECODE</h1>
-            <p className="mt-2 text-sm text-muted">Sign in or create your account with Google. 5 free designs every month, no card needed.</p>
+            <p className="mt-2 text-muted">Sign in or create your account in one step.</p>
+
+            <ul className="mt-8 space-y-2.5">
+              {GIVES.map(([Icon, title, line]) => (
+                <li key={title} className="flex items-center gap-4 rounded-2xl border border-line bg-white/[0.025] px-4 py-3.5">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-green/25 bg-green/10 text-green"><Icon className="size-5" aria-hidden="true" /></span>
+                  <span><span className="block text-[15px] text-ink">{title}</span><span className="block text-sm text-muted">{line}</span></span>
+                </li>
+              ))}
+            </ul>
+
             {error && <p role="alert" className="mt-6 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">{error}</p>}
-            <div className="mt-8"><GoogleButton next={next} /></div>
+            <GoogleButton next={next} className="mt-8" />
             <p className="mt-4 text-xs leading-relaxed text-muted">Made your account with an email and a password? Continue with Google using the same email. Your designs stay.</p>
-            <p className="mt-6 flex gap-5 text-xs text-muted"><a href="/terms" className="hover:text-ink">Terms of use</a><a href="/privacy" className="hover:text-ink">Privacy policy</a></p>
+            </>}
+            <p className="mt-8 flex gap-5 text-xs text-muted"><a href="/terms" className="hover:text-ink">Terms of use</a><a href="/privacy" className="hover:text-ink">Privacy policy</a></p>
           </div>
         </div>
       </main>
@@ -146,7 +165,7 @@ export function SignIn() {
     catch (err) { setError(err.message); setBusy(false); }
   }
 
-  if (!passwords) return <GoogleOnly next={next} error={error} />;
+  if (!passwords) return <GoogleOnly next={next} error={error} pending={pending} back={() => { setPending(null); setError(''); }} />;
   return (
     <div className="glow flex min-h-screen flex-col">
       <header className="flex h-16 items-center justify-end px-5"><LangSwitch /></header>
