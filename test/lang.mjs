@@ -50,6 +50,10 @@ for (const dir of ['web/src', 'web/src/lib']) for (const f of fs.readdirSync(new
 const page = read('web/public/landing/index.html').replace(/<!--[\s\S]*?-->|<(script|style|svg)\b[\s\S]*?<\/\1>/g, '').replace(/<(\w+)\b[^>]*translate="no"[^>]*>[\s\S]*?<\/\1>/g, '');
 for (const m of page.matchAll(/>([^<>]+)</g)) add(m[1], 'landing/index.html');
 for (const m of page.matchAll(/(?:placeholder|aria-label|alt|title)="([^"]+)"/g)) add(m[1], 'landing/index.html');
+// The public share page: its head is meta tags only, and the name, the address and the date inside it are not translated
+{ const share = read('web/public/share/index.html').replace(/<head>[\s\S]*<\/head>/, '').replace(/<!--[\s\S]*?-->|<(script|style|svg)\b[\s\S]*?<\/\1>/g, '').replace(/<(\w+)\b[^>]*translate="no"[^>]*>[\s\S]*?<\/\1>/g, '');
+  for (const m of share.matchAll(/>([^<>]+)</g)) add(m[1], 'share/index.html');
+  for (const m of share.matchAll(/(?:placeholder|aria-label|alt|title)="([^"]+)"/g)) add(m[1], 'share/index.html'); }
 { const file = 'web/public/landing/js/landing.js', src = read(file), ast = parseAst(src, {}, file);
   visit(ast, n => { if (n.type === 'Literal' && typeof n.value === 'string' && /^[A-Z][^{}<>=[\]]*$/.test(n.value) && /[ a-z]/.test(n.value) && !/^(Enter|Escape)$/.test(n.value)) add(n.value, 'landing.js'); if (n.type === 'TemplateLiteral' || (n.type === 'Literal' && /^</.test(n.value))) for (const m of String(n.value ?? '').matchAll(/>([^<>]+)</g)) add(m[1], 'landing.js'); }); }
 

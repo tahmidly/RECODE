@@ -40,7 +40,15 @@ Accounts, downloads and payments are in `data/recode.db`. Back that folder up.
 
 Every signed-in person has a link, `/r/<code>`. It sets a 30-day `recode_ref` cookie and serves the landing page with a preview that names the inviter by first name. A friend who signs in with Google and gets a **new** account receives 3 bonus builds at once. The inviter gets 3 when that friend finishes a first design, so accounts that never build earn nothing. 5 active friends give Plus free for 30 days, 20 give Premium, once each (a given plan, not income). The per-friend reward stops after 50 friends. All numbers are `REFER` in `src/plans.js`.
 
+Same-browser check: the server gives every browser a `recode_guest` cookie and keeps a hash of it (table `browsers`) for each signed-in person. If the inviter has used the friend's browser, the friend gets no gift and is not linked to the inviter (event `referral-blocked`, counted in the admin overview). The same applies at the friend's first build if their account was later used in the inviter's browser. There is no IP check on purpose: mobile carriers and shared Wi-Fi put many real people behind one address.
+
 Bonus builds never expire and are used only after the plan's own builds. A design made with one can always be downloaded. `GET /api/invite` and `GET /api/me?full` return the invite details. `node test/referral.mjs` checks the rules.
+
+## Made with RECODE (share pages)
+
+A design is private until its owner presses **Share** (Designs menu, Studio header, or the strip after a build). That makes `/d/<slug>`: a public page with the owner's first name, the address of the site, the match, a before and after slider and a sign-up button. The slug is 9 random letters and digits, kept in the `shares` table (`slug, owner, name, created, stopped, views`), and the same design always gets the same slug. Only screenshots are served (`/d/<slug>/before.png`, `after.png`, `og.png`, cut from `report/original-1440.png` and `rebuilt-1440.png` with pngjs and kept next to the report as `share-*.png`), never code, files or an email address. Visiting the page sets the owner's `recode_ref` cookie unless the visitor already has one, so a new account becomes their friend. People count as views, bots do not.
+
+Stopping, deleting or erasing a design ends the link: `/d/<slug>` then answers 410 (or 404 once erased). Restoring from the trash does not turn it back on. `POST` and `DELETE /api/designs/<name>/share` turn it on and off, and `GET /api/projects` carries `share` for each design. The page template is `web/public/share/index.html`. `node test/share.mjs` checks all of it.
 
 ## Bangla and English
 
@@ -63,7 +71,19 @@ sudo chown -R recode data output && sudo chown recode .env && sudo chmod 600 .en
 sudo cp deploy/recode.service /etc/systemd/system/ && sudo systemctl enable --now recode
 ```
 
-Set `APP_URL` in `.env` to the https address. `deploy/nginx.conf` is an example for nginx. The memory and CPU limits are in `deploy/recode.service`.
+Set `APP_URL` in `.env` to the https address. The memory and CPU limits and `BUILDS_AT_ONCE=2` (builds running together, so the website keeps CPU) are in `deploy/recode.service`.
+
+### nginx and Cloudflare (for busy days)
+
+`deploy/nginx.conf` compresses text (gzip), serves `/assets`, `/brand` and `/landing` files straight from `/opt/recode/public` (hashed asset names for a year, the rest for a day), keeps `/` and `/r/<code>` for 60 seconds in a small cache, and turns buffering off only for the live build view (`/api/jobs/<id>`). Certbot edited the live file on the server, so merge the changes into it and keep its https and redirect lines, do not overwrite it blindly:
+
+```
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/recode && sudo nginx -t && sudo systemctl reload nginx
+sudo chmod -R o+rX /opt/recode/public && sudo chmod o+x /opt/recode   # nginx must be able to read the files
+sudo cp deploy/recode.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl restart recode
+```
+
+Cloudflare: add a Cache Rule for hostname `recode.meer.men` where the path is `/` or starts with `/r/`: "Eligible for cache", Edge TTL "Use cache-control header if present" (the page says `s-maxage=60`). Files under `/assets/*` are cached automatically because of their extension.
 
 ### Going live by itself
 

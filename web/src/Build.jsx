@@ -8,6 +8,7 @@ import { LiveBuild, PageList, partDone, Scores, widthsOf } from './Building.jsx'
 import Compare from './Compare.jsx';
 import NewBuild from './NewBuild.jsx';
 import { InviteNudge } from './Invite.jsx';
+import ShareDialog from './Share.jsx';
 
 // Which of the found pages to build
 function Choose({ found, busy, onBuild, onCancel }) {
@@ -82,7 +83,7 @@ function BuildSite({ site, cancel, reload }) {
   );
 }
 
-function Ready({ page, site, download, onAgain, go, reward }) {
+function Ready({ page, site, download, onAgain, go, reward, onShare }) {
   const [formats, setFormats] = useState(null);
   const done = site ? site.pages.filter(p => p.name).length : 1, total = site ? site.pages.length : 1;
   const heading = !site ? 'Your page is ready' : done === total ? 'Your website is ready' : done ? `${done} of ${total} pages are ready` : 'No page could be built';
@@ -96,7 +97,7 @@ function Ready({ page, site, download, onAgain, go, reward }) {
           {done > 0 && <button onClick={e => { if (download() === true) setFormats(e.currentTarget); }} aria-haspopup={site ? undefined : 'menu'} aria-expanded={site ? undefined : !!formats} className="btn-green inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-medium"><Download className="size-4" aria-hidden="true" />Download ZIP{!site && <ChevronDown className={`-mr-1 size-4 transition-transform ${formats ? 'rotate-180' : ''}`} aria-hidden="true" />}</button>}
         </div>
       </div>
-      {done > 0 && <InviteNudge go={go} reward={reward} />}
+      {done > 0 && <InviteNudge go={go} reward={reward} onShare={page && onShare} />}
       {page && <Compare page={page} className="aspect-[16/9] max-sm:aspect-[4/5]" />}
       {page && (widthsOf(page).length ? <Scores list={widthsOf(page)} className="mt-5" /> : <p className="mt-4 text-sm text-muted">Not compared yet. Choose Measure in the studio to get a score.</p>)}
       {site && (total > 1 || done < total) && <div className={cn(box, 'mt-6 overflow-hidden')}><PageList site={site} /></div>}
@@ -125,7 +126,7 @@ function Recent({ projects, go }) {
 // Everything about building happens here: the address, choosing pages, watching, and the result.
 export default function Build({ me, sites, projects, reload, download, downloadSite, setGate, go }) {
   const [found, setFound] = useState(null), [line, setLine] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const [page, setPage] = useState(null), [ready, setReady] = useState(null), [last, setLast] = useState(null), seen = useRef(new Set());
+  const [page, setPage] = useState(null), [ready, setReady] = useState(null), [last, setLast] = useState(null), [sharing, setSharing] = useState(null), seen = useRef(new Set());
   const fail = (e, premium) => (e.reason ? setGate({ reason: e.reason, text: e.message, premium }) : e.cancelled || setError(e.message));
   const current = sites.find(running), finished = !current && sites.find(s => s.id === last);
   useEffect(() => { if (current) setLast(current.id); }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -184,7 +185,8 @@ export default function Build({ me, sites, projects, reload, download, downloadS
       {step === 'choose' && <Choose key={found.url} found={found} busy={busy} onBuild={buildSite} onCancel={close} />}
       {step === 'page' && <Progress title={host(page.url)} done={partDone(page.log, page.off) * 100} cancel={() => cancelJob(page.id).catch(fail)}><LiveBuild key={page.id} {...page} address={`/api/jobs/${page.id}`} /></Progress>}
       {step === 'site' && <BuildSite site={current} cancel={cancelSite} reload={reload} />}
-      {step === 'ready' && <Ready page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} go={go} reward={me.invite?.reward} />}
+      {step === 'ready' && <Ready page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} go={go} reward={me.invite?.reward} onShare={me.user?.email ? () => setSharing(projects.find(p => p.name === result.name) || result) : undefined} />}
+      <ShareDialog page={sharing} onChange={reload} onClose={() => setSharing(null)} />
       {step === 'form' && <Recent projects={projects} go={go} />}
     </div>
   );

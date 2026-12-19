@@ -13,6 +13,7 @@ import { PAID, FREE, SITE_PAGES, REFER } from './plans.js';
 import { pageKey, zipSite } from './site.js';
 import { readOptions, STEPS } from './options.js';
 import { cover } from './cover.js';
+import { fillPage, shareImages, shareSize } from './share.js';
 import { createStatic } from './static.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
@@ -106,6 +107,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   const clean = () => emptyTrash().catch(e => console.error('Trash:', e.message)); clean(); setInterval(clean, 6 * 36e5).unref();
   // One conversion at a time keeps Chrome fast and results stable. Looking for pages has its own line, so it never waits for a conversion.
   const lines = { convert: createQueue(), look: createQueue() }, MOST_WAITING = 40;
+  // Paid plans and the owner go ahead of free builds in the line.
+  const skipsLine = who => !!store.allowance(who).plan.priority;
   function mayBuild(who) {
     if (!who.all && (store.busy(who.id) || store.building(who.id))) throw refuse(409, 'You already have a build running. Wait until it is done, or cancel it.');
     if (lines.convert.waiting() >= MOST_WAITING) throw refuse(503, 'Too many people are waiting right now. Try again in a few minutes.');
@@ -120,7 +123,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
 
   // With an owner and an address the job is that person's running build: every tab can show it, and they can cancel it.
-  function startJob(work, line = 'convert', { owner, url, onCancel, options } = {}) {
+  function startJob(work, line = 'convert', { owner, url, onCancel, options, priority } = {}) {
     const id = randomUUID(), job = { id, log: [], done: null, clients: new Set(), owner, url, since: null, stop: new AbortController(), off: options && leftOut(options), skipper: new EventTarget() }, save = keep(job, `/api/jobs/${id}/picture`);
     jobs.set(id, job);
     job.skip = steps => { job.off = [...new Set([...job.off, ...steps])]; job.skipper.dispatchEvent(new CustomEvent('skip', { detail: steps })); emit({ type: 'off', off: job.off }); };
@@ -129,7 +132,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (job.off) emit({ type: 'off', off: job.off });
     let started = false; const { signal } = job.stop, cancelled = { type: 'error', text: 'Cancelled', cancelled: true };
     signal.addEventListener('abort', () => { if (!started) { onCancel?.(); finish(cancelled); lines[line].leave(turn); } });
-    const turn = lines[line].add(() => { if (job.done) return; started = true; job.since = Date.now(); return work(text => emit({ type: 'log', text }), (...p) => emit({ type: 'picture', ...save(...p) }), signal, job.skipper); }, queue => { job.queue = queue; for (const c of job.clients) c.write(`data: ${JSON.stringify({ type: 'queue', queue })}\n\n`); });
+    const turn = lines[line].add(() => { if (job.done) return; started = true; job.since = Date.now(); return work(text => emit({ type: 'log', text }), (...p) => emit({ type: 'picture', ...save(...p) }), signal, job.skipper); }, queue => { job.queue = queue; for (const c of job.clients) c.write(`data: ${JSON.stringify({ type: 'queue', queue })}\n\n`); }, { priority });
     turn.result.then(result => finish({ type: 'done', result }), e => finish(signal.aborted ? cancelled : { type: 'error', text: e.message.split('\n')[0] }));
     return id;
   }
@@ -141,7 +144,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     const guest = /(?:^|;\s*)recode_guest=([0-9a-f-]{36})/.exec(req.headers.cookie || '')?.[1], user = await auth.user(req);
     if (user) {
       const who = { id: user.id, user, admin: user.admin, panel: user.panel };
-      if (guest) store.adopt(`guest:${guest}`, who);
+      if (guest) { store.adopt(`guest:${guest}`, who); store.noteBrowser(user.id, store.browserHash(guest)); }
       return who;
     }
     const id = guest || randomUUID();
@@ -164,11 +167,13 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
   const describe = (who, result) => ({ ...result, base: pass(result.name, !!who.user), locked: !who.user });
 
+  // What the dashboard needs to show a design's public link. Null when it is not shared.
+  const shareOf = r => (r ? { slug: r.slug, link: `${home.origin}/d/${r.slug}`, views: r.views } : null);
   async function listProjects(who) {
     const inSite = new Set(store.sites(who.id).flatMap(s => s.pages.map(p => p.name)));
-    const gone = who.all && store.trashed(), names = who.all ? (await fs.readdir(output).catch(() => [])).filter(n => !gone.has(n)) : store.names(who.id), list = [];
+    const shares = who.all ? new Map() : store.sharing(who.id), gone = who.all && store.trashed(), names = who.all ? (await fs.readdir(output).catch(() => [])).filter(n => !gone.has(n)) : store.names(who.id), list = [];
     for (const n of names) {
-      try { list.push({ ...describe(who, JSON.parse(await fs.readFile(path.join(output, n, 'report', 'result.json'), 'utf8'))), inSite: inSite.has(n) }); } catch { /* unfinished folder */ }
+      try { list.push({ ...describe(who, JSON.parse(await fs.readFile(path.join(output, n, 'report', 'result.json'), 'utf8'))), inSite: inSite.has(n), share: shareOf(shares.get(n)) }); } catch { /* unfinished folder */ }
     }
     return list.sort((a, b) => b.checked.localeCompare(a.checked));
   }
@@ -188,7 +193,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
           try { if (!local) await checkPublic(new URL(p.url)); store.pageDone(id, p.place, who.id, (await convert(p.url, text => now.log.push(text), keep(now, `/api/site/${id}/picture`), now.stop.signal, options, now.skipper)).name); }
           catch (e) { if (now.stop.signal.aborted) store.pageStopped(id, p.place); else store.pageFailed(id, p.place, e.message.split('\n')[0].slice(0, 200)); }
           finally { live.delete(id); }
-        });
+        }, undefined, { priority: skipsLine(who) });
         turns.set(id, turn); await turn.result;
       }
     } catch (e) { console.error(e); } finally { active.delete(id); turns.delete(id); }
@@ -307,15 +312,61 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   // /r/<code>: the landing page with a preview that names the friend, and the friend's first name for the banner. An unknown code gives the normal page.
   async function invitePage(req, res, code) {
     const from = store.inviterOf(code), link = `${home.origin}/r/${code.toLowerCase()}`;
-    if (!from) return void await sendPublic(req, res, path.join(PUBLIC, 'landing/index.html'), { rewrite: landing, landing: true });
-    res.setHeader('set-cookie', `recode_ref=${code.toLowerCase()}; Path=/; Max-Age=${30 * 86400}; HttpOnly; SameSite=Lax${home.protocol === 'https:' ? '; Secure' : ''}`);
-    const title = `${from.name} gave you ${REFER.gift} free builds on RECODE`;
+    if (!from) return void await sendPublic(req, res, path.join(PUBLIC, 'landing/index.html'), { rewrite: landing, landing: true, memo: 'landing' });
+    // No cookie here, so nginx and Cloudflare may keep this page for a minute. The page asks POST /api/ref for the cookie.
+    const title = `${from.name} gave you ${REFER.gift} free builds on RECODE`, boot = `<script>window.__BOOT__=${JSON.stringify({ invite: { name: from.name, gift: REFER.gift } }).replace(/</g, '\\u003c')}</script>`;
     const rewrite = html => {
       let h = landing(html).replaceAll('/brand/og.png', '/brand/og-invite.png');
       for (const [key, value] of [['og:title', title], ['twitter:title', title], ['og:description', INVITE_TEXT], ['twitter:description', INVITE_TEXT], ['og:url', link]]) h = setTag(h, key, value);
-      return h;
+      return h.replace('</head>', () => `${boot}</head>`);
     };
-    await sendPublic(req, res, path.join(PUBLIC, 'landing/index.html'), { rewrite, boot: { invite: { name: from.name, gift: REFER.gift } } });
+    await sendPublic(req, res, path.join(PUBLIC, 'landing/index.html'), { rewrite, landing: true, memo: `invite|${code.toLowerCase()}`, maxEntries: 500 });
+  }
+  // POST /api/ref {code}: remembers who invited this visitor, for the sign-in later. The first link wins, an unknown code does nothing.
+  async function refCookie(req, res) {
+    const code = String((await readJson(req)).code || '').toLowerCase().slice(0, 20), had = /(?:^|;\s*)recode_ref=[^;]/.test(req.headers.cookie || '');
+    const ok = !had && !!store.inviterOf(code);
+    if (ok) res.setHeader('set-cookie', `recode_ref=${code}; Path=/; Max-Age=${30 * 86400}; HttpOnly; SameSite=Lax${home.protocol === 'https:' ? '; Secure' : ''}`);
+    json(res, 200, { ok });
+  }
+
+  // ---------- Public share pages: /d/<slug> shows the before and after of a design, and its pictures ----------
+  // Only screenshots go out, never code, files or an email address. Every visit also carries the owner's invite code, so a new account becomes their friend.
+  let fontFile; // Geist, named by Vite after its content
+  const geist = async () => (fontFile ??= '/assets/' + ((await fs.readdir(path.join(PUBLIC, 'assets')).catch(() => [])).find(f => /^geist-latin-wght-normal-.+\.woff2$/.test(f)) || ''));
+  const PICTURES = { 'before.png': 'before', 'after.png': 'after', 'og.png': 'og' };
+  const refSet = code => `recode_ref=${code}; Path=/; Max-Age=${30 * 86400}; HttpOnly; SameSite=Lax${home.protocol === 'https:' ? '; Secure' : ''}`;
+  async function sharePage(req, res, slug, file) {
+    const s = store.shared(slug);
+    if (!s) throw refuse(404, 'Not found');
+    if (file && !Object.hasOwn(PICTURES, file)) throw refuse(404, 'Not found');
+    if (s.state !== 'live') {
+      if (file) throw refuse(410, 'This design is no longer shared.');
+      const values = { title: 'This design is no longer shared', description: INVITE_TEXT, robots: 'noindex', image: `${home.origin}/brand/og.png`, url: `${home.origin}/d/${slug}`, font: await geist() };
+      return void await sendPublic(req, res, path.join(PUBLIC, 'share/index.html'), { rewrite: html => fillPage(landing(html), false, values), status: 410 });
+    }
+    const dir = folder(s.name);
+    if (file) {
+      const pictures = dir && await shareImages(dir).catch(e => { console.error('Share:', e.message); return null; });
+      if (!pictures) throw refuse(404, 'Not found');
+      return await sendFile(res, pictures[PICTURES[file]], { 'cache-control': 'public, max-age=3600', 'x-robots-tag': 'noindex' });
+    }
+    const [info, size] = await Promise.all([dir && fs.readFile(path.join(dir, 'report', 'result.json'), 'utf8').then(JSON.parse, () => null), dir && shareSize(dir).catch(() => null)]);
+    if (!info || !size) throw refuse(404, 'Not found');
+    shareImages(dir).catch(() => {}); // the pictures are made while the page travels, and a Facebook visit finds them ready
+    const agent = req.headers['user-agent'] || '';
+    if (agent && !BOT.test(agent)) try { store.seen(slug); } catch (e) { console.error('Share:', e.message); }
+    // The first link a visitor follows wins.
+    if (!/(?:^|;\s*)recode_ref=[^;]/.test(req.headers.cookie || '')) res.setHeader('set-cookie', refSet(s.code));
+    const domain = new URL(info.url).hostname.replace(/^www\./, ''), match = info.match?.[1440] ?? info.match?.[1920] ?? Object.values(info.match || {})[0] ?? null;
+    const link = `${home.origin}/d/${slug}`, title = `${s.first} turned ${domain} into clean code`, base = `${link}/`;
+    const values = {
+      title, description: 'See the before and after. Made with RECODE: paste any website link, get clean HTML and CSS or Next.js + Tailwind.', robots: 'noindex', image: `${base}og.png`, url: link, font: await geist(),
+      face: [...s.first][0]?.toUpperCase() || '', first: s.first, domain, match: match == null ? null : Math.round(match * 10) / 10,
+      date: new Date(info.checked).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace('Sept', 'Sep'),
+      before: `${base}before.png`, after: `${base}after.png`, width: size.width, height: size.height,
+    };
+    await sendPublic(req, res, path.join(PUBLIC, 'share/index.html'), { rewrite: html => fillPage(landing(html), true, values) });
   }
 
   // ---------- The admin panel. Only owners (ADMIN_EMAIL) get past the first line. ----------
@@ -390,6 +441,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       res.writeHead(303, { location: `/account?payment=${result}` }); return res.end();
     }
 
+    if (what === 'ref' && req.method === 'POST') return await refCookie(req, res);
     const who = await identify(req, res);
     if (what === 'invite') { const i = who.user && !local && inviteOf(who); if (!i) throw refuse(401, 'Sign in with Google to invite friends.', 'signin'); return json(res, 200, i); }
     if (what === 'me') return json(res, 200, await meOf(who, url.searchParams.has('full')));
@@ -412,7 +464,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (!place) throw refuse(402, store.allowance(who).plan === FREE ? 'You have used your free designs for this month.' : 'You have used all the designs in your plan for this month.', 'upgrade');
       return json(res, 202, { job: startJob(async (log, show, signal, skipper) => {
         try { const r = await convert(target.href, log, show, signal, options, skipper); store.finish(place, r.name); return describe(who, r); } catch (e) { store.release(place); throw e; }
-      }, 'convert', { owner: who.id, url: target.href, options, onCancel: () => store.release(place) }) });
+      }, 'convert', { owner: who.id, url: target.href, options, priority: skipsLine(who), onCancel: () => store.release(place) }) });
     }
     // The owner's list of reported payments
     if (what === 'sales' && who.admin) {
@@ -466,6 +518,16 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     // Everything below is about one design, and only its owner gets an answer.
     const dir = folder(name);
     if (!dir || !owns(who, name)) throw refuse(404, 'Not found');
+    // The public link of a design: turned on (the same address every time) and off again
+    if (what === 'designs' && which === 'share' && (req.method === 'POST' || req.method === 'DELETE')) {
+      if (!who.user || local) throw refuse(401, 'Sign in with Google to share a design.', 'signin');
+      if (req.method === 'DELETE') { store.unshare(who.id, name); return json(res, 200, { stopped: true }); }
+      if (!await shareSize(dir).catch(() => null)) throw refuse(409, 'This design has no pictures to share yet.');
+      const r = store.share(who.id, name);
+      if (!r) throw refuse(404, 'Not found');
+      shareImages(dir).catch(() => {});
+      return json(res, 200, shareOf(r));
+    }
     if (what === 'designs' && req.method === 'POST') {
       if (!who.user) throw refuse(401, 'Sign in with Google to manage your designs.', 'signin');
       if (which === 'rename') {
@@ -509,6 +571,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (req.method !== 'GET' && !origins.includes(req.headers.origin)) return json(res, 403, { error: 'Forbidden' });
       const url = new URL(req.url, 'http://localhost'), parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
       if (req.method === 'GET' && (!parts.length || (parts.length === 1 && ['privacy', 'terms'].includes(parts[0])) || APP_PAGES.includes(parts[0]))) countVisit(req);
+      if (req.method === 'GET' && parts[0] === 'd' && (parts.length === 2 || parts.length === 3)) return await sharePage(req, res, parts[1], parts[2]);
       if (req.method === 'GET' && parts[0] === 'r' && parts.length === 2) { countVisit(req); return await invitePage(req, res, parts[1]); }
       if (parts[0] === 'api') return await api(req, res, url, parts.slice(1));
       if (parts[0] === 'auth') { if (!await auth.handle?.(req, res, url)) json(res, 404, { error: 'Not found' }); return; }
@@ -525,7 +588,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       // Built by web/: the landing page is plain HTML, the other pages are the app.
       const LEGAL = { privacy: 'legal/privacy.html', terms: 'legal/terms.html' };
       const file = inside(PUBLIC, !parts.length ? 'landing/index.html' : parts.length === 1 && LEGAL[parts[0]] ? LEGAL[parts[0]] : APP_PAGES.includes(parts[0]) ? 'index.html' : parts.join('/'));
-      if (!file || !await sendPublic(req, res, file, { version: url.searchParams.get('v'), landing: !parts.length, rewrite: !parts.length ? landing : undefined })) json(res, 404, { error: 'Not found' });
+      if (!file || !await sendPublic(req, res, file, { version: url.searchParams.get('v'), landing: !parts.length, rewrite: !parts.length ? landing : undefined, memo: !parts.length ? 'landing' : undefined })) json(res, 404, { error: 'Not found' });
       return;
     } catch (e) {
       if (res.headersSent) return res.end();

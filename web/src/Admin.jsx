@@ -159,7 +159,12 @@ function Overview({ o, link }) {
         <Stat label="Designs" value={o.designs} note={`${o.designsWeek} made this week, ${o.sites} website${o.sites === 1 ? '' : 's'}`} {...link('designs')} />
         <Stat label="Active plans" value={o.active} note={o.gifted ? `${o.gifted} given by an admin` : 'All of them paid'} {...link('subscriptions')} />
         <Stat label="Income" value={taka(o.income)} note={`${taka(o.incomeMonth)} in the last 30 days`} {...link('payments')} />
-        <Stat label="Invited friends" value={o.referrals} note={`${o.referralsWeek} joined this week`} {...link('users')} />
+        <Stat label="Invited friends" value={o.referrals} note={`${o.referralsWeek} joined this week · ${o.referralsBlocked || 0} blocked`} {...link('users')} />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <Stat label="Shared designs" value={o.shared} note="With a public link right now" />
+        <Stat label="Share page views" value={o.shareViews} note="People only, no bots" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

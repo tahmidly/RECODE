@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ChevronDown, CircleAlert, Download, Ellipsis, ExternalLink, Globe, Pencil, RefreshCw, RotateCw, Search, TextCursorInput, Trash2, X } from 'lucide-react';
+import { ChevronDown, CircleAlert, Download, Ellipsis, ExternalLink, Globe, Pencil, RefreshCw, RotateCw, Search, Share2, TextCursorInput, Trash2, X } from 'lucide-react';
 import { api, cancelJob, host } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { box, button, Confirm, day, Dialog, Formats, Menu, Ring } from './ui.jsx';
 import { PageList, progress, Scores, widthsOf } from './Building.jsx';
 import Compare from './Compare.jsx';
 import Trash from './Trash.jsx';
+import ShareDialog from './Share.jsx';
 
 const icon = cn(button, 'w-10 shrink-0 justify-center px-0');
 const running = s => s.pages.some(p => p.status === 'waiting' || p.status === 'building');
@@ -16,7 +17,7 @@ export const worthShowing = s => s.pages.some(p => p.status !== 'stopped');
 // What opens under a row: the original and the rebuilt page, the scores, and for a website its pages
 function Details({ page, site, byName }) {
   const [pick, setPick] = useState(null), p = page || byName.get(pick) || byName.get(site.pages.find(x => x.name)?.name);
-  const facts = p && [['Address', <a key="address" href={p.url} translate="no" target="_blank" rel="noreferrer" className="break-all text-green hover:underline">{p.url.replace(/^https?:\/\//, '')}</a>], ['Built', new Date(p.checked).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })], p.seconds && ['Time needed', p.seconds < 60 ? `${p.seconds} seconds` : `${Math.floor(p.seconds / 60)} min ${p.seconds % 60} s`], p.scroll && ['Match while scrolling', `${p.scroll.match}%`]].filter(Boolean);
+  const facts = p && [['Address', <a key="address" href={p.url} translate="no" target="_blank" rel="noreferrer" className="break-all text-green hover:underline">{p.url.replace(/^https?:\/\//, '')}</a>], ['Built', new Date(p.checked).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })], p.seconds && ['Time needed', p.seconds < 60 ? `${p.seconds} seconds` : `${Math.floor(p.seconds / 60)} min ${p.seconds % 60} s`], p.scroll && ['Match while scrolling', `${p.scroll.match}%`], p.share && ['Shared', `${p.share.views} ${p.share.views === 1 ? 'view' : 'views'}`]].filter(Boolean);
   return (
     <>
       {p && (
@@ -102,7 +103,7 @@ const PER_VIEW = 20;
 export default function Designs({ me, projects, sites, reload, setGate, download, downloadSite, go }) {
   const [find, setFind] = useState(''), [view, setView] = useState('all'), [order, setOrder] = useState('new'), [most, setMost] = useState(PER_VIEW);
   const [open, setOpen] = useState(() => new Set()), [picked, setPicked] = useState(() => new Set()), [error, setError] = useState(''), span = useColumns();
-  const [menu, setMenu] = useState(null), [naming, setNaming] = useState(null), [removing, setRemoving] = useState(null), [busy, setBusy] = useState(false), [undo, setUndo] = useState(null), [formats, setFormats] = useState(null);
+  const [menu, setMenu] = useState(null), [naming, setNaming] = useState(null), [removing, setRemoving] = useState(null), [busy, setBusy] = useState(false), [undo, setUndo] = useState(null), [formats, setFormats] = useState(null), [sharing, setSharing] = useState(null);
   useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 9000); return () => clearTimeout(t); }, [undo]);
   const byName = new Map(projects.map(p => [p.name, p]));
   const rows = [
@@ -202,6 +203,7 @@ export default function Designs({ me, projects, sites, reload, setGate, download
           <button onClick={() => setNaming(m)}><TextCursorInput aria-hidden="true" />Rename</button>
           {menu.ready > 0 && <button onClick={() => (m.site ? downloadSite(m.site) : download(m.page) && setFormats({ at: menu.at, page: m.page }))} aria-haspopup={m.site ? undefined : 'menu'}><Download aria-hidden="true" />Download ZIP</button>}
           {m.site && menu.ready < menu.total && me.sites && <button onClick={() => act(() => post(`${path(m)}/continue`))}><RotateCw aria-hidden="true" />Build the missing pages</button>}
+          {m.page && me.user?.email && <button onClick={() => setSharing(m.page)}><Share2 aria-hidden="true" />Share</button>}
           <button onClick={() => again(m)}><RefreshCw aria-hidden="true" />Build again</button>
           <a href={m.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Open the original</a>
           <hr />
@@ -209,6 +211,7 @@ export default function Designs({ me, projects, sites, reload, setGate, download
         </>}
       </Menu>
       <Formats at={formats?.at} onPick={format => download(formats.page, format)} onClose={() => setFormats(null)} />
+      <ShareDialog page={sharing} onChange={reload} onClose={() => setSharing(null)} />
       <Rename row={naming} onSave={rename} onClose={() => setNaming(null)} />
       <Confirm open={!!removing} title={removing?.length > 1 ? `Delete ${removing.length} designs?` : 'Delete this design?'} name={removing?.length === 1 ? removing[0].title : ''} text="It stays in the trash for 30 days. Deleting does not give back a used design." action="Delete" busy={busy} onYes={remove} onClose={() => setRemoving(null)} />
       {undo && <div role="status" className="fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-5 rounded-xl border border-line bg-[#141c18] py-2.5 pr-3 pl-5 text-sm whitespace-nowrap max-lg:bottom-22"><span>{undo.length > 1 ? `${undo.length} designs deleted` : 'Design deleted'}</span><button onClick={putBack} className="h-9 rounded-lg px-3 font-medium text-green hover:bg-white/5">Undo</button></div>}

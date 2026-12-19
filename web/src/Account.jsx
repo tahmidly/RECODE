@@ -25,9 +25,9 @@ const MOVED = { websites: '', payments: 'plans' }; // addresses of earlier versi
 // id, name, price in taka, designs, downloads, whole websites, who it is for, what it includes (as on the landing page)
 const PLANS = [
   ['free', 'Free', 0, '5 a month', '5 a month', false, 'To try it out', ['5 designs a month', 'Edit the HTML and CSS', 'Download as ZIP', 'HTML and CSS, or Next.js + Tailwind']],
-  ['starter', 'Starter', 99, '5', 'All', false, 'For a landing page or two', ['5 designs', 'Edit the HTML and CSS', 'Download all of them', 'HTML and CSS, or Next.js + Tailwind']],
-  ['plus', 'Plus', 299, '15', 'All', false, 'For freelancers', ['15 designs', 'Edit the HTML and CSS', 'Download all of them', 'HTML and CSS, or Next.js + Tailwind']],
-  ['pro', 'Premium', 999, 'Unlimited', 'All', true, 'For whole websites', ['Unlimited designs', 'Up to 50 pages per website', 'One ZIP with working links', 'HTML and CSS, or Next.js + Tailwind']],
+  ['starter', 'Starter', 99, '10', 'All', false, 'For a landing page or two', ['10 designs', 'Skip the line', 'Download all of them', 'HTML and CSS, or Next.js + Tailwind']],
+  ['plus', 'Plus', 299, '30', 'All', false, 'For freelancers', ['30 designs', 'Skip the line', 'Download all of them', 'HTML and CSS, or Next.js + Tailwind']],
+  ['pro', 'Premium', 999, 'Unlimited', 'All', true, 'For whole websites', ['Unlimited designs', 'Up to 50 pages per website', 'Skip the line', 'One ZIP with working links']],
 ];
 const PLAN_NAME = Object.fromEntries(PLANS.map(([id, name]) => [id, name]));
 const PAYMENT = {

@@ -1,6 +1,6 @@
 // Signing in, straight from this server: with Google, or with an email and a password. No other service and no script from outside.
 // A session is a random token in a private cookie. The database keeps only its hash.
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 
 const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth', TOKEN = 'https://oauth2.googleapis.com/token';
 const SESSION = 'recode_session', TRIP = 'recode_signin', WHO = 'recode_who', REF = 'recode_ref', DAYS = 60;
@@ -46,6 +46,9 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
   // Name and picture without the email, readable by the pages, so the profile picture shows before anything is loaded.
   const whoCookie = u => cookie(WHO, Buffer.from(JSON.stringify({ name: u.name, image: u.image || '', at: Date.now() })).toString('base64url'), DAYS * 86400, { readable: true });
   const started = (id, u, viaGoogle = false) => [cookie(SESSION, store.newSession(id, viaGoogle), DAYS * 86400), whoCookie(u)];
+  // Every browser gets a recode_guest id before sign-in (same as app.js), so the callback can tell which browser it is.
+  const GUEST = /(?:^|;\s*)recode_guest=([0-9a-f-]{36})/;
+  const guestOf = req => GUEST.exec(req.headers.cookie || '')?.[1];
   const go = (res, to, cookies = []) => { res.writeHead(302, { location: to, 'set-cookie': cookies, 'cache-control': 'no-store' }); res.end(); };
   const answer = (res, status, body, cookies = []) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'set-cookie': cookies }); res.end(JSON.stringify(body)); };
   const fail = (res, why, admin = false) => go(res, `${admin ? '/admin' : '/sign-in'}?error=${why}`, [cookie(TRIP, '', 0)]);
@@ -67,7 +70,8 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
     if (admin && !owners.has(p.email.toLowerCase())) return fail(res, 'denied', true);
     const user = { google: p.sub, email: p.email, name: (p.name || p.email.split('@')[0]).slice(0, 80), image: typeof p.picture === 'string' && p.picture.startsWith('https://') ? p.picture : '' };
     // recode_ref is the invite link this person came from. It only counts when this sign-in makes a new account, then it is used up.
-    go(res, safeNext(Buffer.from(next || '', 'base64url').toString('utf8')), [...started(store.signIn({ ...user, ref: admin ? null : readCookie(req, REF) }), user, true), cookie(TRIP, '', 0), cookie(REF, '', 0)]);
+    const seen = guestOf(req), guest = seen || randomUUID();
+    go(res, safeNext(Buffer.from(next || '', 'base64url').toString('utf8')), [...started(store.signIn({ ...user, ref: admin ? null : readCookie(req, REF), browser: store.browserHash(guest) }), user, true), cookie(TRIP, '', 0), cookie(REF, '', 0), ...(seen ? [] : [cookie('recode_guest', guest, 31536000)])]);
   }
 
   async function withPassword(req, res, kind) {
@@ -121,7 +125,7 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
         const state = random(16), verifier = random(32), admin = url.searchParams.has('admin'), next = Buffer.from(admin ? '/admin' : safeNext(url.searchParams.get('next'))).toString('base64url');
         const to = new URL(GOOGLE);
         to.search = new URLSearchParams({ client_id: clientId, redirect_uri: back, response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' });
-        go(res, to.href, [cookie(TRIP, `${state}.${verifier}.${next}${admin ? '.admin' : ''}`, 600)]); return true;
+        go(res, to.href, [cookie(TRIP, `${state}.${verifier}.${next}${admin ? '.admin' : ''}`, 600), ...(guestOf(req) ? [] : [cookie('recode_guest', randomUUID(), 31536000)])]); return true;
       }
       if (path === '/auth/google/callback') { if (!google) fail(res, 'off'); else await fromGoogle(req, res, url); return true; }
       return false;

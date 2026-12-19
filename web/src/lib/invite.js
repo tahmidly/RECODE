@@ -21,6 +21,13 @@ export function postText(lang, link, gift = 3) {
   ].join('\n');
 }
 
+// The post for one design. The link comes last so Facebook shows the before and after picture under it.
+export function designPost(lang, domain, link) {
+  return lang === 'en'
+    ? `I turned ${domain} into clean HTML and CSS with RECODE. See the before and after 👇\n${link}`
+    : `RECODE দিয়ে ${domain} সাইটটা clean HTML/CSS কোডে বানিয়ে ফেললাম। আগে আর পরের তফাতটা দেখুন 👇\n${link}`;
+}
+
 // Bangladeshi visitors start in Bangla, like the rest of the site. The dashboard stays English, so the choice made with the switch is read directly.
 export function startLang() {
   let saved = null; try { saved = localStorage.getItem('recode-lang'); } catch { /* private window */ }

@@ -7,11 +7,12 @@ import { mime } from './pipeline.js';
 
 const YEAR = 'public, max-age=31536000, immutable', HOUR = 'public, max-age=3600', ASK = 'no-cache';
 // Needs a Cloudflare cache rule for "/". Without one Cloudflare ignores it, because it never keeps HTML by itself.
-const LANDING = 'public, max-age=0, s-maxage=300, must-revalidate';
+const LANDING = 'public, max-age=0, s-maxage=60, must-revalidate';
 const HASHED = /[\\/]assets[\\/][^\\/]+-[\w-]{8}\.\w+$/; // Vite puts a hash of the content in these names
 const LINK = /((?:src|href)=")(\/(?:brand|landing|assets)\/[^"?#]+\.\w+)(")/g;
 
 export function createStatic(root) {
+  const memos = new Map(); // key -> { body, tag, until, stamp }: a rewritten page kept for a minute, so a spike does not rewrite it every time
   const marks = new Map(); // file -> a short mark that changes with its content
   async function markOf(file) {
     const { mtimeMs, size } = await fs.stat(file), old = marks.get(file);
@@ -27,19 +28,28 @@ export function createStatic(root) {
   }
   // file is already known to be inside root. Answers false when it does not exist.
   // rewrite: changes the page's text before it is sent, for the invite page's preview tags.
+  // status: for a page that answers with something else than 200, like 410 for a design that is no longer shared.
   // boot: what the app needs first, put into the page so it can show at once without asking the server again.
-  return async function send(req, res, file, { version, landing, boot, rewrite } = {}) {
+  return async function send(req, res, file, { version, landing, boot, rewrite, status = 200, memo, maxEntries = 100 } = {}) {
     let body, tag, keep;
     try {
-      if (file.endsWith('.html')) { body = await page(file); if (rewrite) body = rewrite(body); tag = createHash('sha1').update(body).digest('hex').slice(0, 16); keep = landing ? LANDING : ASK; }
+      if (file.endsWith('.html')) {
+        const stamp = memo && (({ mtimeMs, size }) => `${mtimeMs}|${size}`)(await fs.stat(file)), hit = memo && memos.get(memo);
+        if (hit && hit.stamp === stamp && hit.until > Date.now()) ({ body, tag } = hit);
+        else {
+          body = await page(file); if (rewrite) body = rewrite(body); tag = createHash('sha1').update(body).digest('hex').slice(0, 16);
+          if (memo) { if (memos.size >= maxEntries) memos.delete(memos.keys().next().value); memos.set(memo, { body, tag, stamp, until: Date.now() + 60e3 }); }
+        }
+        keep = landing ? LANDING : ASK;
+      }
       // An address with the mark of an older file must not keep the new content for a year.
       else { tag = await markOf(file); keep = HASHED.test(file) || version === tag ? YEAR : HOUR; }
       if (boot) { body = body.replace('</head>', () => `<script>window.__BOOT__=${JSON.stringify(boot).replace(/</g, '\\u003c')}</script></head>`); tag = null; keep = 'no-store'; }
       const headers = { 'cache-control': keep, ...(tag ? { etag: `W/"${tag}"` } : {}) };
-      if (tag && req.headers['if-none-match']?.includes(`"${tag}"`)) { res.writeHead(304, headers); res.end(); return true; }
+      if (status === 200 && tag && req.headers['if-none-match']?.includes(`"${tag}"`)) { res.writeHead(304, headers); res.end(); return true; }
       body ??= await fs.readFile(file);
       const type = file.endsWith('.js') ? 'text/javascript' : mime(file);
-      res.writeHead(200, { ...headers, 'content-type': /text/.test(type) ? `${type}; charset=utf-8` : type, 'content-length': Buffer.byteLength(body), 'x-content-type-options': 'nosniff' });
+      res.writeHead(status, { ...headers, 'content-type': /text/.test(type) ? `${type}; charset=utf-8` : type, 'content-length': Buffer.byteLength(body), 'x-content-type-options': 'nosniff' });
       res.end(body); return true;
     } catch (e) { if (['ENOENT', 'EISDIR', 'ENOTDIR'].includes(e.code)) return false; throw e; }
   };

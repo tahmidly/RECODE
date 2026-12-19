@@ -1,5 +1,5 @@
 // node test/referral.mjs: invite codes, free builds for both people, milestones and the invite page, with nothing outside this computer.
-import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { openStore } from '../src/store.js';
 import { createSignIn } from '../src/signin.js';
 import { createApp } from '../src/app.js';
@@ -79,16 +79,44 @@ const back = await viaGoogle('g-dee', code), dee = store.admin.users().find(u =>
 check('signing in with the invite cookie gives the gift and clears the cookie', store.allowance(user(dee.id)).bonus === REFER.gift && back['set-cookie'].some(c => /^recode_ref=;.*Max-Age=0/.test(c)));
 await viaGoogle('g-dee', code); check('signing in again does not give it twice', store.allowance(user(dee.id)).bonus === REFER.gift);
 
+// ---------- Same browser: no self-invites from a second Google account
+const raw1 = 'aaaaaaaa-1111-4111-8111-111111111111', raw2 = 'bbbbbbbb-2222-4222-8222-222222222222', H = store.browserHash;
+const sign = (g, ref, raw) => store.signIn({ google: g, email: `${g}@example.com`, name: g, image: '', ref, browser: raw ? H(raw) : undefined });
+const sam = sign('g-sam', null, raw1), samCode = store.codeOf(sam), blockedBefore = store.admin.overview(0).referralsBlocked;
+const twin = sign('g-twin', samCode, raw1), tw = id => store.admin.users().find(u => u.id === id);
+check('same browser: no gift, no referred_by', store.allowance(user(twin)).bonus === 0 && store.invite(sam).friends === 0);
+check('same browser: the block is recorded for the admin', store.admin.overview(0).referralsBlocked === blockedBefore + 1 && store.admin.activity(sam).events.some(e => e.kind === 'referral-blocked' && e.detail === 'same browser'));
+build(twin); check('same browser: building pays nobody', store.invite(sam).earned === 0);
+const pal = sign('g-pal', samCode, raw2);
+check('different browser: gift and link work as before', store.allowance(user(pal)).bonus === REFER.gift && store.invite(sam).friends === 1);
+build(pal); check('different browser: the inviter is paid', store.invite(sam).earned === REFER.reward);
+const sneak = sign('g-sneak', samCode, 'cccccccc-3333-4333-8333-333333333333');
+check('a new account elsewhere is linked and gets the gift', store.allowance(user(sneak)).bonus === REFER.gift);
+store.noteBrowser(sneak, H(raw1)); clock += 2 * 864e5; // later used in the inviter's browser, before its first build
+build(sneak);
+check('used in the inviter\'s browser before the first build: counted as done but not rewarded', store.invite(sam).earned === REFER.reward && store.invite(sam).active === 2 && store.admin.activity(sam).events.filter(e => e.kind === 'referral-blocked').length === 2);
+const peek = new DatabaseSync(path.join(dir, 'recode.db')), rows = ['browsers', 'users', 'events', 'sessions'].flatMap(t => peek.prepare(`SELECT * FROM ${t}`).all());
+check('the browsers table keeps a hash, never the raw cookie', peek.prepare('SELECT count(*) n FROM browsers').get().n >= 4 && !JSON.stringify(rows).includes(raw1)); peek.close();
+const gcall = (address, cookies = {}) => { const req = { method: 'GET', headers: { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ') } }, res = { headers: {}, writeHead(s, h) { this.headers = h; }, end() {} }; return auth.handle(req, res, new URL(address, 'https://recode.test')).then(() => res.headers); };
+const st = await gcall('/auth/google'), cb = n => st['set-cookie'].find(c => c.startsWith(n));
+check('sign-in start sets a recode_guest cookie when there is none, and not when there is', /^recode_guest=[0-9a-f-]{36}; .*HttpOnly/.test(cb('recode_guest') || '') && !(await gcall('/auth/google', { recode_guest: raw1 }))['set-cookie'].some(c => c.startsWith('recode_guest')));
+
 // ---------- The invite page and the preview
 const PORT = 4657, HOME = `http://localhost:${PORT}`;
 const app = createApp({ port: PORT, appUrl: HOME, output: dir, store, secret: 't', auth: { on: false, user: async req => (/test_user=(\w+)/.test(req.headers.cookie || '') ? { id: ann, name: 'Ann Lee', email: 'ann@example.com', image: '' } : null) }, convert: async () => ({}) });
 await new Promise(r => app.listen(PORT, '127.0.0.1', r));
 const get = (u, headers = {}) => fetch(HOME + u, { redirect: 'manual', headers });
 const page = await get(`/r/${code}`), html = await page.text();
-check('/r/<code> sets the cookie for 30 days', new RegExp(`recode_ref=${code}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`).test(page.headers.get('set-cookie')));
+check('/r/<code> sets no cookie and can be kept for a minute', !page.headers.get('set-cookie') && /s-maxage=60/.test(page.headers.get('cache-control')));
+const post = (c, headers = {}) => fetch(HOME + '/api/ref', { method: 'POST', headers: { 'content-type': 'application/json', origin: HOME, ...headers }, body: JSON.stringify({ code: c }) });
+const refd = await post(code.toUpperCase());
+check('POST /api/ref sets the cookie for 30 days', new RegExp(`recode_ref=${code}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`).test(refd.headers.get('set-cookie')));
+check('an existing cookie is not overwritten', !(await post(code, { cookie: 'recode_ref=other12' })).headers.get('set-cookie'));
+check('an unknown code sets no cookie', !(await post('nothere')).headers.get('set-cookie'));
 check('the preview names the friend and uses the invite picture', html.includes('<meta property="og:title" content="Ann gave you 3 free builds on RECODE">') && html.includes(`<meta property="og:image" content="${HOME}/brand/og-invite.png">`) && html.includes(`<meta property="og:url" content="${HOME}/r/${code}">`));
 check('the page carries the first name for the banner', html.includes('window.__BOOT__={"invite":{"name":"Ann","gift":3}}') && !html.includes('Lee') && !html.includes('ann@example.com'));
 const plain = await (await get('/')).text(), unknown = await get('/r/nothere');
+check('the plain landing sends no cookie and can be kept', !(await get('/')).headers.get('set-cookie') && /s-maxage=60/.test((await get('/')).headers.get('cache-control')));
 check('the normal landing has preview tags with the real address', plain.includes(`<meta property="og:image" content="${HOME}/brand/og.png">`) && plain.includes('twitter:card') && !plain.includes('__APP_URL__') && !plain.includes('__BOOT__'));
 check('an unknown code gives the normal page and no cookie', unknown.status === 200 && !unknown.headers.get('set-cookie') && !(await unknown.text()).includes('__BOOT__'));
 const mine = await (await get('/api/me?full', { cookie: 'test_user=ann' })).json(), api = await (await get('/api/invite', { cookie: 'test_user=ann' })).json();

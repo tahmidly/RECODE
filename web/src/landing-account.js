@@ -34,6 +34,8 @@ getMe().then(me => {
 
 // A link from a friend (/r/<code>): the server puts the friend's first name in the page, and a slim bar says what they get.
 const invite = fromPage('invite');
+// The page itself is kept by caches and sets no cookie, so this small call remembers the invite for the sign-in.
+if (invite?.code || invite?.name) fetch('/api/ref', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: location.pathname.split('/')[2] || '' }) }).catch(() => {});
 if (invite?.name && !known) {
   document.head.append(el('style', { textContent: '.invite-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;padding:10px 16px;background:#2ef58e;color:#03140a;font:500 14px/1.4 var(--font-main,system-ui,sans-serif);text-align:center}.invite-bar a{padding:6px 14px;border-radius:999px;background:#03140a;color:#2ef58e;font-weight:600;white-space:nowrap}' }));
   document.body.prepend(el('div', { className: 'invite-bar', role: 'status' },

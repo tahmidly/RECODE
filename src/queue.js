@@ -23,10 +23,13 @@ export function createQueue(atOnce = Math.max(1, Number(process.env.BUILDS_AT_ON
     tell();
   }
   return {
-    add(work, onPlace) {
-      const item = { work, onPlace };
+    // priority: skips the line. It waits behind earlier priority items, ahead of everyone else, and never stops a build that runs.
+    add(work, onPlace, { priority = false } = {}) {
+      const item = { work, onPlace, priority };
       item.result = new Promise((done, fail) => { item.done = done; item.fail = fail; });
-      list.push(item); queueMicrotask(() => { next(); if (!item.since) onPlace?.(place(item)); });
+      const at = priority ? list.findIndex(i => !i.since && !i.priority) : -1;
+      if (at < 0) list.push(item); else list.splice(at, 0, item);
+      queueMicrotask(() => { next(); if (!item.since) onPlace?.(place(item)); });
       return item;
     },
     // Leaves the line. One that already runs stays until it has stopped by itself.

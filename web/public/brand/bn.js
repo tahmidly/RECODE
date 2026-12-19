@@ -47,6 +47,17 @@ window.recodeBangla = {
     'Like it? Share RECODE and get 3 free builds': 'ভালো লেগেছে? RECODE শেয়ার করুন, ৩টা বিল্ড ফ্রি পান', 'Invite a friend': 'বন্ধুকে ইনভাইট করুন',
     'Or invite a friend and get 3 builds free': 'অথবা বন্ধুকে ইনভাইট করুন, ৩টা বিল্ড ফ্রি পান',
     'Paste any website link, get clean HTML and CSS or Next.js + Tailwind. Sign in with Google to claim them.': 'যেকোনো ওয়েবসাইটের লিংক পেস্ট করুন, পেয়ে যান গোছানো HTML ও CSS অথবা Next.js + Tailwind। Google দিয়ে সাইন ইন করে বিল্ডগুলো নিয়ে নিন।', 'Sign in with Google to invite friends.': 'বন্ধুদের ইনভাইট করতে Google দিয়ে সাইন ইন করুন।',
+    // Share a design: the dialog in the dashboard and the public page at /d/<slug>
+    'Share this design': 'এই ডিজাইনটি শেয়ার করুন', 'Share a before and after page': 'Before/after পেজ শেয়ার করুন',
+    'Anyone with the link sees a before and after picture. Your code stays private.': 'লিংক যার কাছে আছে সে শুধু before আর after-এর ছবি দেখতে পারবে। আপনার কোড গোপনই থাকবে।',
+    'Create link': 'লিংক বানান', 'Stop sharing': 'শেয়ার বন্ধ করুন',
+    'Sign in with Google to share a design.': 'ডিজাইন শেয়ার করতে Google দিয়ে সাইন ইন করুন।', 'This design has no pictures to share yet.': 'এই ডিজাইনের শেয়ার করার মতো ছবি এখনো তৈরি হয়নি।',
+    'This design is no longer shared.': 'এই ডিজাইনটি আর শেয়ার করা নেই।', 'This design is no longer shared': 'এই ডিজাইনটি আর শেয়ার করা নেই',
+    'The person who made it turned the link off. You can still turn any website into clean code.': 'যিনি বানিয়েছিলেন তিনি লিংকটি বন্ধ করে দিয়েছেন। তবে আপনি নিজেই যেকোনো ওয়েবসাইটকে clean code বানিয়ে নিতে পারেন।', 'Try RECODE': 'RECODE চালিয়ে দেখুন',
+    'Try it free': 'ফ্রি-তে দেখুন', Before: 'আগে', After: 'পরে', 'Drag to compare': 'ড্র্যাগ করে মিলিয়ে দেখুন', 'Drag to compare the original and the RECODE version': 'মূল পেজ আর RECODE-এর বানানো পেজ ড্র্যাগ করে মিলিয়ে দেখুন',
+    'The page rebuilt with RECODE': 'RECODE দিয়ে নতুন করে বানানো পেজ', 'The original page': 'মূল পেজ',
+    'Clean HTML and CSS': 'গোছানো HTML ও CSS', 'Phone and hover styles': 'ফোন আর Hover-এর স্টাইল',
+    'Make one from any website': 'যেকোনো ওয়েবসাইট থেকে নিজেও বানান', 'Get 3 free builds': '৩টা ফ্রি বিল্ড নিন',
     'Claim my builds': 'বিল্ডগুলো নিন',
     // ---------- Landing page: top bar and hero ----------
     'RECODE: turn any website into clean code': 'RECODE: যেকোনো ওয়েবসাইট বদলে যাক ক্লিন কোডে',
@@ -110,7 +121,7 @@ window.recodeBangla = {
     'Start free.': 'ফ্রি দিয়ে শুরু করুন,', 'Pay when you need more.': 'প্রয়োজন হলে প্ল্যান নিন',
     Free: 'ফ্রি', Starter: 'স্টার্টার', Plus: 'প্লাস', Premium: 'প্রিমিয়াম', Owner: 'মালিক',
     'To try it out': 'প্রথমবার ব্যবহারের জন্য', 'For a landing page or two': 'অল্প কয়েকটি পেজের জন্য', 'For freelancers': 'ফ্রিল্যান্সারদের জন্য', 'For whole websites': 'পুরো ওয়েবসাইটের জন্য',
-    '/ no end date': '/ মেয়াদ নেই', '/ 30 days': '/ ৩০ দিন', '1 design': '১টি ডিজাইন', '5 designs': '৫টি ডিজাইন', '15 designs': '১৫টি ডিজাইন', Recommended: 'সেরা পছন্দ', 'Unlimited designs': 'আনলিমিটেড ডিজাইন',
+    '/ no end date': '/ মেয়াদ নেই', '/ 30 days': '/ ৩০ দিন', '1 design': '১টি ডিজাইন', '5 designs': '৫টি ডিজাইন', '10 designs': '১০টি ডিজাইন', '30 designs': '৩০টি ডিজাইন', 'Skip the line': 'লাইনে অপেক্ষা ছাড়াই আগে বিল্ড', Recommended: 'সেরা পছন্দ', 'Unlimited designs': 'আনলিমিটেড ডিজাইন',
     'Edit the HTML and CSS': 'HTML ও CSS এডিট', 'Download as ZIP': 'ZIP ডাউনলোড', 'Download all of them': 'সব ডিজাইন ডাউনলোড',
     'One ZIP with working links': 'সব পেজ এক ZIP ফাইলে',
     'Start free': 'ফ্রি শুরু করুন', 'Choose Starter': 'স্টার্টার নিন', 'Choose Plus': 'প্লাস নিন', 'Choose Premium': 'প্রিমিয়াম নিন',
@@ -202,6 +213,11 @@ window.recodeBangla = {
 
   // Texts with a number, a name or a date inside. $1 is the first part in brackets, also in Bangla.
   patterns: [
+    [/^(.+) turned (\S+) into clean code$/, m => `${m[1]} ${m[2]}-কে clean code-এ বদলে ফেলেছেন`],
+    [/^([\d.]+)% match · HTML and CSS · (.+)$/, (m, t, d) => `${d(m[1])}% মিল · HTML ও CSS · ${d(t(m[2]))}`],
+    [/^HTML and CSS · (.+)$/, (m, t, d) => `HTML ও CSS · ${d(t(m[1]))}`],
+    [/^Paste a link, get clean code\. Join with (.+)'s link and get 3 free builds\.$/, m => `লিংক পেস্ট করুন, পেয়ে যান clean code। ${m[1]}-এর লিংক দিয়ে জয়েন করলে ৩টা বিল্ড ফ্রি।`],
+    [/^(\d+) views?$/, (m, t, d) => `${d(m[1])} বার দেখা হয়েছে`],
     [/^(\d+) of (\d+) friends$/, '$2 জনের মধ্যে $1 জন'],
     [/^(\w+) free for 30 days at (\d+)$/, '$2 জন হলে ৩০ দিন $1 ফ্রি'],
     [/^(\d+) friends$/, '$1 জন বন্ধু'],

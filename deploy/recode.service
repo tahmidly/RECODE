@@ -8,6 +8,8 @@ Wants=network-online.target
 User=recode
 WorkingDirectory=/opt/recode
 Environment=CHROME=light
+# Two builds at once keep CPU free for the website on the 1.5 core limit below. Raise it if the server has more room.
+Environment=BUILDS_AT_ONCE=2
 Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/recode/browsers
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server.js
 Restart=on-failure

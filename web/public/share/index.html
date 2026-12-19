@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <meta name="robots" content="{{robots}}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="RECODE">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:image" content="{{image}}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="{{url}}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{title}}">
+  <meta name="twitter:description" content="{{description}}">
+  <meta name="twitter:image" content="{{image}}">
+  <link rel="icon" href="/brand/recode-icon.svg">
+  <link rel="preload" href="{{font}}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/brand/lang.css">
+  <style>
+    @font-face { font-family: Geist; src: url("{{font}}") format("woff2"); font-weight: 100 900; font-display: swap; }
+    /* The same tokens as the app: ground, panel, line, muted, green and night */
+    :root { --ground: #070b09; --panel: #0b100e; --line: rgb(255 255 255 / 0.1); --muted: rgb(255 255 255 / 0.6); --green: #2ef58e; --night: #03140a; --font-main: Geist, system-ui, sans-serif; --font-sans: Geist, system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    html { color-scheme: dark; }
+    body { margin: 0; font: 16px/1.5 var(--font-sans); color: #fff; background: radial-gradient(60rem 22rem at 30% 0, rgb(12 66 38 / 0.75), transparent 70%), radial-gradient(40rem 16rem at 90% 0, rgb(10 48 30 / 0.6), transparent 70%), var(--ground); background-repeat: no-repeat; min-height: 100vh; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 960px; margin: 0 auto; padding: 14px 20px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; letter-spacing: -0.03em; }
+    .brand img { width: 32px; height: 32px; }
+    .side { display: flex; align-items: center; gap: 10px; }
+    .btn-green { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 20px; font-size: 14px; font-weight: 500; color: var(--night); background: linear-gradient(#4dffa6, #2ef58e); border-radius: 12px; box-shadow: inset 0 1px rgb(255 255 255 / 0.4), inset 0 -2px rgb(0 0 0 / 0.15); }
+    .btn-green.big { height: 48px; padding: 0 28px; font-size: 16px; }
+    main { max-width: 960px; margin: 0 auto; padding: 16px 20px 40px; }
+    .who { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+    .face { display: grid; place-items: center; width: 28px; height: 28px; overflow: hidden; font-size: 13px; font-weight: 600; color: var(--night); background: var(--green); border-radius: 50%; }
+    .face img { width: 100%; height: 100%; object-fit: cover; }
+    h1 { margin: 20px 0 0; font-size: clamp(30px, 6vw, 48px); font-weight: 500; line-height: 1.05; letter-spacing: -0.04em; }
+    html[lang="bn"] h1 { line-height: 1.25; }
+    .facts { margin: 12px 0 0; color: var(--muted); }
+    .card { border: 1px solid var(--line); border-radius: 22px; background: #080b0a; }
+    .compare { position: relative; margin-top: 24px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: ew-resize; }
+    .compare img { display: block; width: 100%; height: auto; pointer-events: none; -webkit-user-drag: none; }
+    .compare .top { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--p, 50%)) 0 0); }
+    .compare .top img { height: 100%; object-fit: cover; object-position: top left; }
+    .line { position: absolute; top: 0; bottom: 0; left: var(--p, 50%); width: 2px; margin-left: -1px; background: var(--green); }
+    .knob { position: absolute; top: 50%; left: var(--p, 50%); display: grid; place-items: center; width: 44px; height: 44px; margin: -22px 0 0 -22px; color: var(--green); background: var(--night); border: 2px solid var(--green); border-radius: 50%; }
+    .knob svg { width: 20px; height: 20px; }
+    .tag { position: absolute; top: 12px; padding: 4px 10px; font-size: 12px; font-weight: 500; background: rgb(3 20 10 / 0.8); border: 1px solid var(--line); border-radius: 8px; }
+    .tag.l { left: 12px; } .tag.r { right: 12px; }
+    .hint { margin: 10px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
+    .get { display: grid; gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; }
+    @media (min-width: 640px) { .get { grid-template-columns: repeat(3, 1fr); } }
+    .get li { display: flex; align-items: center; gap: 12px; padding: 14px 16px; font-size: 14px; font-weight: 500; border: 1px solid var(--line); border-radius: 12px; }
+    .get svg { flex: none; width: 20px; height: 20px; color: var(--green); }
+    .cta { margin-top: 24px; padding: 28px; border-color: var(--green); }
+    .cta h2 { margin: 0; font-size: clamp(26px, 5vw, 38px); font-weight: 500; line-height: 1.05; letter-spacing: -0.04em; }
+    html[lang="bn"] .cta h2 { line-height: 1.25; }
+    .cta p { max-width: 36rem; margin: 12px 0 24px; color: var(--muted); }
+    .gone { padding: 40px 28px; text-align: center; margin-top: 40px; }
+    .gone h1 { margin-top: 0; }
+    .gone p { margin: 12px auto 24px; max-width: 28rem; color: var(--muted); }
+    footer { padding: 8px 20px 32px; text-align: center; font-size: 13px; color: var(--muted); }
+    footer a { display: inline-flex; align-items: center; gap: 8px; }
+    footer img { width: 20px; height: 20px; }
+  </style>
+  <script src="/brand/bn.js"></script>
+  <script src="/brand/lang.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/" translate="no"><img src="/brand/recode-mark.svg" alt="">RECODE</a>
+    <div class="side"><span data-lang-switch=""></span><a class="btn-green" href="/sign-in?next=/account">Try it free</a></div>
+  </header>
+
+  <!--live-->
+  <main>
+    <div class="who"><span class="face" translate="no">{{face}}</span><span translate="no">{{first}}</span></div>
+    <h1>{{first}} turned {{domain}} into clean code</h1>
+    <p class="facts"><!--match-->{{match}}% match · <!--/match-->HTML and CSS · {{date}}</p>
+
+    <div class="card compare" id="compare" role="slider" tabindex="0" aria-label="Drag to compare the original and the RECODE version" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+      <img src="{{after}}" alt="The page rebuilt with RECODE" width="{{width}}" height="{{height}}" fetchpriority="high">
+      <div class="top"><img src="{{before}}" alt="The original page" width="{{width}}" height="{{height}}" fetchpriority="high"></div>
+      <span class="line"></span>
+      <span class="knob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/></svg></span>
+      <span class="tag l">Before</span><span class="tag r">After</span>
+    </div>
+    <p class="hint">Drag to compare</p>
+
+    <ul class="get">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>Clean HTML and CSS</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><path d="M20.2 20.2c2.04-2.03.02-7.36-4.5-11.9-4.54-4.52-9.87-6.54-11.9-4.5-2.04 2.03-.02 7.36 4.5 11.9 4.54 4.52 9.87 6.54 11.9 4.5Z"/><path d="M15.7 15.7c4.52-4.54 6.54-9.87 4.5-11.9-2.03-2.04-7.36-.02-11.9 4.5-4.52 4.54-6.54 9.87-4.5 11.9 2.03 2.04 7.36.02 11.9-4.5Z"/></svg>Next.js + Tailwind</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>Phone and hover styles</li>
+    </ul>
+
+    <section class="card cta" aria-labelledby="cta">
+      <h2 id="cta">Make one from any website</h2>
+      <p>Paste a link, get clean code. Join with {{first}}'s link and get 3 free builds.</p>
+      <a class="btn-green big" href="/sign-in?next=/account">Get 3 free builds</a>
+    </section>
+  </main>
+  <!--/live-->
+
+  <!--gone-->
+  <main>
+    <section class="card gone">
+      <h1>This design is no longer shared</h1>
+      <p>The person who made it turned the link off. You can still turn any website into clean code.</p>
+      <a class="btn-green big" href="/">Try RECODE</a>
+    </section>
+  </main>
+  <!--/gone-->
+
+  <footer><a href="/" translate="no"><img src="/brand/recode-mark.svg" alt="">Made with RECODE</a></footer>
+  <!--live-->
+  <script>
+    // Dragging, touching and the arrow keys all move the same line. Moving sideways drags it, moving up and down still scrolls the page.
+    (() => {
+      const box = document.getElementById('compare'); let down = false;
+      const put = p => { p = Math.min(100, Math.max(0, p)); box.style.setProperty('--p', p + '%'); box.setAttribute('aria-valuenow', Math.round(p)); };
+      const at = e => { const r = box.getBoundingClientRect(); put((e.clientX - r.left) / r.width * 100); };
+      box.addEventListener('pointerdown', e => { down = true; box.setPointerCapture(e.pointerId); at(e); });
+      box.addEventListener('pointermove', e => { if (down) at(e); });
+      for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, () => { down = false; });
+      box.addEventListener('keydown', e => {
+        const now = +box.getAttribute('aria-valuenow'), to = { ArrowLeft: now - 5, ArrowDown: now - 5, ArrowRight: now + 5, ArrowUp: now + 5, Home: 0, End: 100 }[e.key];
+        if (to !== undefined) { e.preventDefault(); put(to); }
+      });
+    })();
+  </script>
+  <!--/live-->
+</body></html>

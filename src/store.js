@@ -51,6 +51,15 @@ export function openStore(file, now = Date.now) {
     CREATE TABLE IF NOT EXISTS credits (owner TEXT NOT NULL, amount INTEGER NOT NULL, reason TEXT NOT NULL, ref TEXT, created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS credits_owner ON credits (owner);
   `);
+  // browsers: which browsers a signed-in person has used, as a hash of their recode_guest cookie (never the cookie). Used to stop
+  // someone inviting their own second account from the same browser. No IP check on purpose: mobile carriers in Bangladesh put
+  // thousands of people behind one address and friends share office Wi-Fi, so it would block real invites.
+  db.exec(`CREATE TABLE IF NOT EXISTS browsers (user TEXT NOT NULL, browser TEXT NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (user, browser))`);
+  // Public share pages: /d/<slug> shows the before and after of one design. stopped: when the owner turned it off. views: visits by people, not bots.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS shares (slug TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, stopped INTEGER, views INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS shares_owner ON shares (owner);
+  `);
   // For the admin report. events: sign-ins and builds that failed or were cancelled.
   // visits: one row per visitor per day. The visitor is a hash that changes every day, never an address or a cookie.
   db.exec(`
@@ -104,11 +113,24 @@ export function openStore(file, now = Date.now) {
   }
   const firstName = name => String(name || '').trim().split(/\s+/)[0].slice(0, 30);
   const inviterOf = code => (/^[a-z0-9]{4,12}$/i.test(code || '') ? one('SELECT id, name FROM users WHERE code = ?', code.toLowerCase()) : null) || null;
+  const browserHash = raw => (raw ? createHash('sha256').update(`recode-browser:${raw}`).digest('base64url') : null);
+  // Writes at most once a day for each person and browser, so busy requests do not touch the database.
+  const noted = new Map();
+  function noteBrowser(user, browser) {
+    if (!user || !browser) return;
+    const key = `${user}|${browser}`, t = now();
+    if (t - (noted.get(key) || 0) < 864e5) return;
+    if (noted.size > 50000) noted.clear();
+    noted.set(key, t); run('INSERT INTO browsers (user, browser, last) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET last = excluded.last', user, browser, t);
+  }
+  const sharedBrowser = (a, b) => !!one('SELECT 1 x FROM browsers x JOIN browsers y ON y.browser = x.browser WHERE x.user = ? AND y.user = ?', a, b);
   // The first design an invited person finishes pays their inviter. Once only, and it must be inside the same transaction as the design.
   function activate(owner) {
     const u = one('SELECT referred_by, activated FROM users WHERE id = ?', owner);
     if (!u?.referred_by || u.activated) return;
     run('UPDATE users SET activated = ? WHERE id = ?', now(), owner);
+    // The friend's account was used in the inviter's own browser: still counted as done, but nobody is paid.
+    if (sharedBrowser(u.referred_by, owner)) { event('referral-blocked', u.referred_by, null, 'same browser'); return; }
     const inviter = u.referred_by, active = one('SELECT count(*) n FROM users WHERE referred_by = ? AND activated IS NOT NULL', inviter).n;
     if (active <= REFER.cap) run(`INSERT INTO credits (owner, amount, reason, ref, created) VALUES (?, ?, 'reward', ?, ?)`, inviter, REFER.reward, owner, now());
     for (const [at, plan] of REFER.milestones) {
@@ -117,30 +139,38 @@ export function openStore(file, now = Date.now) {
     }
   }
 
+  // 9 letters and digits from the same alphabet as invite codes: too many to guess, easy to read out.
+  const makeSlug = () => Array.from(randomBytes(9), b => LETTERS[b % LETTERS.length]).join('');
+  const shown = r => r && !r.stopped && { slug: r.slug, views: r.views };
+
   const hash = token => createHash('sha256').update(token).digest('base64url');
   const event = (kind, who, url = null, detail = null) => run('INSERT INTO events (kind, who, created, url, detail) VALUES (?, ?, ?, ?, ?)', kind, who, now(), url, detail);
   const SESSION = 60 * 864e5; // 60 days, renewed while it is used
 
   return {
-    allowance, event, inviterOf: code => { const i = inviterOf(code); return i ? { id: i.id, name: firstName(i.name) } : null; }, codeOf,
+    allowance, event, browserHash, noteBrowser, inviterOf: code => { const i = inviterOf(code); return i ? { id: i.id, name: firstName(i.name) } : null; }, codeOf,
     visit: (day, visitor) => run('INSERT INTO visits (day, visitor, first) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET views = views + 1', day, visitor, now()),
 
     // ---------- Sign-in ----------
     // The same Google account always gets the same id. The first sign-in of an older account finds it by its email.
     // An account made with a password for this email was never confirmed. Google confirms it now, and its password stops working,
     // so nobody can take an address that is not theirs and wait for its owner.
-    signIn: ({ google, email, name, image, ref }) => together(() => {
+    signIn: ({ google, email, name, image, ref, browser }) => together(() => {
       const found = one('SELECT id, verified FROM users WHERE google = ?', google) || one('SELECT id, verified FROM users WHERE google IS NULL AND email = ? COLLATE NOCASE ORDER BY created LIMIT 1', email);
-      if (found) { run(`UPDATE users SET google = ?, email = ?, name = ?, image = ?, verified = 1${found.verified ? '' : ', password = NULL'} WHERE id = ?`, google, email, name, image, found.id); return found.id; }
+      if (found) { run(`UPDATE users SET google = ?, email = ?, name = ?, image = ?, verified = 1${found.verified ? '' : ', password = NULL'} WHERE id = ?`, google, email, name, image, found.id); noteBrowser(found.id, browser); return found.id; }
       const id = `u_${randomUUID()}`;
       run('INSERT INTO users (id, google, email, name, image, created) VALUES (?, ?, ?, ?, ?, ?)', id, google, email, name, image, now());
       // Only a brand-new account counts for an invite, and never your own.
       const inviter = inviterOf(ref);
-      if (inviter && inviter.id !== id) {
+      if (inviter && inviter.id !== id && browser && one('SELECT 1 x FROM browsers WHERE user = ? AND browser = ?', inviter.id, browser)) {
+        // The inviter has used this very browser: no gift and no link to the inviter, so they can never be rewarded for it.
+        event('referral-blocked', inviter.id, null, 'same browser');
+      } else if (inviter && inviter.id !== id) {
         run('UPDATE users SET referred_by = ? WHERE id = ?', inviter.id, id);
         run(`INSERT INTO credits (owner, amount, reason, ref, created) VALUES (?, ?, 'gift', ?, ?)`, id, REFER.gift, inviter.id, now());
         event('referral', inviter.id, null, id);
       }
+      noteBrowser(id, browser);
       return id;
     }),
     // With an email and a password. Answers null when the email already has an account.
@@ -187,6 +217,26 @@ export function openStore(file, now = Date.now) {
       return { code, friends, active, earned: one(`SELECT coalesce(sum(amount), 0) n FROM credits WHERE owner = ? AND reason = 'reward'`, id).n,
         next: step ? { at: step[0], plan: step[1], planName: PAID[step[1]].name } : null, from: from ? firstName(from.name) : null };
     },
+    // Turning sharing on again gives the same address. Only the owner of a design that is not in the trash can turn it on.
+    share: (owner, name) => together(() => {
+      if (!one('SELECT 1 x FROM designs WHERE owner = ? AND name = ? AND deleted IS NULL', owner, name)) return null;
+      const old = one('SELECT slug, owner FROM shares WHERE name = ?', name);
+      if (old && old.owner !== owner) run('DELETE FROM shares WHERE name = ?', name); // the design changed hands
+      if (old && old.owner === owner) run('UPDATE shares SET stopped = NULL WHERE name = ?', name);
+      else for (;;) { const slug = makeSlug(); if (!one('SELECT 1 x FROM shares WHERE slug = ?', slug)) { run('INSERT INTO shares (slug, owner, name, created) VALUES (?, ?, ?, ?)', slug, owner, name, now()); break; } }
+      return shown(one('SELECT * FROM shares WHERE name = ?', name));
+    }),
+    unshare: (owner, name) => run('UPDATE shares SET stopped = ? WHERE owner = ? AND name = ? AND stopped IS NULL', now(), owner, name).changes > 0,
+    sharing: owner => new Map(all('SELECT * FROM shares WHERE owner = ? AND stopped IS NULL', owner).map(r => [r.name, shown(r)])),
+    // What a public page needs: who made it and whether it is still shared. state: 'live', 'stopped' or null for an address that never existed.
+    // Never an email address.
+    shared: slug => {
+      const r = /^[a-z0-9]{6,16}$/.test(slug || '') ? one(`SELECT s.*, u.name AS who, u.image, d.deleted, d.name AS present FROM shares s JOIN users u ON u.id = s.owner
+        LEFT JOIN designs d ON d.name = s.name AND d.owner = s.owner WHERE s.slug = ?`, slug) : null;
+      if (!r) return null;
+      return { slug: r.slug, owner: r.owner, name: r.name, first: firstName(r.who), image: r.image || '', code: codeOf(r.owner), state: r.stopped || !r.present || r.deleted !== null ? 'stopped' : 'live' };
+    },
+    seen: slug => run('UPDATE shares SET views = views + 1 WHERE slug = ?', slug),
     release: id => run('DELETE FROM designs WHERE id = ? AND name IS NULL', id),
 
     // Downloading the same design again is always fine.
@@ -229,9 +279,15 @@ export function openStore(file, now = Date.now) {
     renameSite: (id, title) => run('UPDATE sites SET title = ? WHERE id = ?', title, id),
     take: (owner, name) => run('INSERT OR IGNORE INTO designs (id, owner, name, created) VALUES (?, ?, ?, ?)', randomUUID(), owner, name, now()), // local mode only
     trashed: () => new Set(all('SELECT name FROM designs WHERE deleted IS NOT NULL').map(d => d.name)),
-    trash: (owner, name) => run('UPDATE designs SET deleted = ? WHERE owner = ? AND name = ? AND deleted IS NULL', now(), owner, name).changes > 0,
+    // A deleted design stops being shared. Restoring it does not turn the link back on.
+    trash: (owner, name) => together(() => {
+      const done = run('UPDATE designs SET deleted = ? WHERE owner = ? AND name = ? AND deleted IS NULL', now(), owner, name).changes > 0;
+      if (done) run('UPDATE shares SET stopped = ? WHERE name = ? AND stopped IS NULL', now(), name);
+      return done;
+    }),
     trashSite: (owner, id) => together(() => {
       if (!run('UPDATE sites SET deleted = ? WHERE owner = ? AND id = ? AND deleted IS NULL', now(), owner, id).changes) return false;
+      run('UPDATE shares SET stopped = ? WHERE stopped IS NULL AND name IN (SELECT name FROM site_pages WHERE site = ?)', now(), id);
       run('UPDATE designs SET deleted = ? WHERE owner = ? AND deleted IS NULL AND name IN (SELECT name FROM site_pages WHERE site = ?)', now(), owner, id); return true;
     }),
     restore: (owner, name) => run('UPDATE designs SET deleted = NULL WHERE owner = ? AND name = ?', owner, name).changes > 0,
@@ -244,7 +300,11 @@ export function openStore(file, now = Date.now) {
       designs: all(`SELECT name, deleted FROM designs WHERE owner = ? AND deleted IS NOT NULL AND name NOT LIKE 'gone:%' AND name NOT IN (SELECT p.name FROM site_pages p JOIN sites s ON s.id = p.site WHERE p.name IS NOT NULL AND s.deleted IS NOT NULL)`, owner),
     }),
     // For good. The row stays without its name's files, and the name can never be used again.
-    forget: (owner, name) => run("UPDATE designs SET name = 'gone:' || id WHERE owner = ? AND name = ? AND deleted IS NOT NULL", owner, name).changes > 0,
+    forget: (owner, name) => together(() => {
+      const done = run("UPDATE designs SET name = 'gone:' || id WHERE owner = ? AND name = ? AND deleted IS NOT NULL", owner, name).changes > 0;
+      if (done) run('DELETE FROM shares WHERE name = ?', name);
+      return done;
+    }),
     forgetSite: id => together(() => { run('DELETE FROM site_pages WHERE site = ?', id); run('DELETE FROM sites WHERE id = ? AND deleted IS NOT NULL', id); }),
     oldTrash: days => ({ designs: all("SELECT owner, name FROM designs WHERE deleted < ? AND name NOT LIKE 'gone:%'", now() - days * DAY), sites: all('SELECT id FROM sites WHERE deleted < ?', now() - days * DAY).map(s => s.id) }),
 
@@ -295,7 +355,9 @@ export function openStore(file, now = Date.now) {
           incomeMonth: one(`SELECT coalesce(sum(amount), 0) n FROM payments WHERE status = 'paid' AND given IS NULL AND created >= ?`, month).n,
           toCheck: one(`SELECT count(*) n FROM payments WHERE status = 'review'`).n,
           sites: one('SELECT count(*) n FROM sites WHERE deleted IS NULL').n,
+          shared: one('SELECT count(*) n FROM shares WHERE stopped IS NULL').n, shareViews: one('SELECT coalesce(sum(views), 0) n FROM shares').n,
           referrals: one('SELECT count(*) n FROM users WHERE referred_by IS NOT NULL').n, referralsWeek: one('SELECT count(*) n FROM users WHERE referred_by IS NOT NULL AND created >= ?', week).n,
+          referralsBlocked: one(`SELECT count(*) n FROM events WHERE kind = 'referral-blocked'`).n,
           designTimes: all(`SELECT created FROM designs WHERE ${live} AND deleted IS NULL AND created >= ?`, since).map(d => d.created),
           userTimes: all('SELECT created FROM users WHERE created >= ?', since).map(u => u.created),
         };
