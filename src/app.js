@@ -267,7 +267,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
 
   const sitesOf = who => store.sites(who.id).map(s => { const n = live.get(s.id); if (!n && turns.has(s.id)) return { ...s, queue: lines.convert.place(turns.get(s.id)) }; return n ? { ...s, live: { url: n.url, off: n.off, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; });
-  const config = () => ({ google: !!auth.google, passwords: !!auth.on, payments: !!(pay || number), local });
+  const config = () => ({ google: !!auth.google, passwords: !!auth.passwords, payments: !!(pay || number), local });
   async function meOf(who, full) {
     if (full) await retryUnclear(who);
     const a = store.allowance(who), job = running(who);

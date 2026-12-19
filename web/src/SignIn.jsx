@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ArrowLeft, Eye, EyeOff, LoaderCircle } from 'lucide-react';
-import { safeNext, withPassword } from '@/lib/account';
+import { safeNext, withPassword, getConfig } from '@/lib/account';
 import { GoogleButton, LangSwitch } from './ui.jsx';
 
 // What went wrong, as Google or this server sent it back
@@ -31,12 +31,39 @@ function Picture() {
 
 const field = 'h-12 w-full rounded-xl border border-line bg-white/[0.03] px-4 text-ink placeholder:text-muted/70 focus:border-green/70 focus:outline-none';
 
+// Only Google for now: email and password sign-in is off on the server (PASSWORD_SIGNIN).
+// An account made with a password opens with Google when the email is the same.
+function GoogleOnly({ next, error }) {
+  return (
+    <div className="glow flex min-h-screen flex-col">
+      <header className="flex h-16 items-center justify-end px-5"><LangSwitch /></header>
+      <main className="grid flex-1 place-items-center px-4 pb-16">
+        <div className="grid w-full max-w-[1040px] gap-3 rounded-[28px] border border-line bg-panel/80 p-3 shadow-[0_40px_120px_-40px_#000] md:min-h-[640px] md:grid-cols-2">
+          <Picture />
+          <div className="flex flex-col justify-center px-4 py-8 sm:px-10 md:py-10">
+            <a href="/" translate="no" className="mb-8 flex items-center gap-2.5 text-lg font-bold md:hidden"><img src="/brand/recode-mark.svg" alt="" className="size-8" />RECODE</a>
+            <h1 className="text-[2rem] leading-tight font-medium tracking-tight">Welcome to RECODE</h1>
+            <p className="mt-2 text-sm text-muted">Sign in or create your account with Google. 5 free designs every month, no card needed.</p>
+            {error && <p role="alert" className="mt-6 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">{error}</p>}
+            <div className="mt-8"><GoogleButton next={next} /></div>
+            <p className="mt-4 text-xs leading-relaxed text-muted">Made your account with an email and a password? Continue with Google using the same email. Your designs stay.</p>
+            <p className="mt-6 flex gap-5 text-xs text-muted"><a href="/terms" className="hover:text-ink">Terms of use</a><a href="/privacy" className="hover:text-ink">Privacy policy</a></p>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
 export function SignIn() {
   const query = new URLSearchParams(location.search), next = safeNext(query.get('next'));
   const [mode, setMode] = useState(['register', 'sign-up'].includes(query.get('mode')) ? 'sign-up' : 'sign-in'), creating = mode === 'sign-up';
   const [form, setForm] = useState({ name: '', email: '', password: '', again: '' }), [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(PROBLEMS[query.get('error')] || ''), [forgot, setForgot] = useState(false);
   const set = key => e => setForm(f => ({ ...f, [key]: e.target.value }));
+  // Google only until the server says email and password sign-in is open, so the form never flashes
+  const [passwords, setPasswords] = useState(false);
+  useEffect(() => { getConfig().then(c => setPasswords(!!c.passwords)).catch(() => {}); }, []);
 
   function switchTo(to) {
     setMode(to); setError(''); setForgot(false);
@@ -50,6 +77,7 @@ export function SignIn() {
     catch (err) { setError(err.message); setBusy(false); }
   }
 
+  if (!passwords) return <GoogleOnly next={next} error={error} />;
   return (
     <div className="glow flex min-h-screen flex-col">
       <header className="flex h-16 items-center justify-end px-5"><LangSwitch /></header>

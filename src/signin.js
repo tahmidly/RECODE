@@ -37,7 +37,7 @@ async function readBody(req) {
   try { return JSON.parse(text || '{}'); } catch { return {}; }
 }
 
-export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store, fetch = globalThis.fetch }) {
+export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store, passwords = true, fetch = globalThis.fetch }) {
   const google = !!(clientId && clientSecret), home = new URL(appUrl), back = new URL('/auth/google/callback', home).href;
   const owners = new Set((adminEmail || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean)); // they get the Owner plan
   const guesses = limiter(8, 15), newAccounts = limiter(5, 60);
@@ -89,7 +89,7 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
   }
 
   return {
-    on: true, google,
+    on: true, google, passwords, // passwords: email and password sign-in is open
     owner: u => !!u.verified && owners.has(u.email.toLowerCase()), // has the Owner plan through ADMIN_EMAIL
     async user(req) {
       const token = readCookie(req, SESSION), u = token && store.sessionUser(token);
@@ -104,7 +104,7 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
           const token = readCookie(req, SESSION); if (token) store.endSession(token);
           answer(res, 200, { ok: true }, [cookie(SESSION, '', 0), cookie(WHO, '', 0, { readable: true })]); return true;
         }
-        if (path === '/auth/sign-in' || path === '/auth/sign-up') { await withPassword(req, res, path.endsWith('up') ? 'up' : 'in'); return true; }
+        if (path === '/auth/sign-in' || path === '/auth/sign-up') { if (!passwords) { answer(res, 403, { error: 'Sign in with Google.' }); return true; } await withPassword(req, res, path.endsWith('up') ? 'up' : 'in'); return true; }
         if (path === '/auth/password') {
           const me = await this.user(req), password = String((await readBody(req)).password || '');
           if (!me) answer(res, 401, { error: 'Sign in first.' });

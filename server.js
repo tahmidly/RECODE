@@ -20,10 +20,10 @@ fs.mkdirSync(data, { recursive: true });
 if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, randomBytes(32).toString('hex'), { mode: 0o600 });
 
 const store = openStore(path.join(data, 'recode.db'));
-const auth = createSignIn({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, appUrl, adminEmail: env.ADMIN_EMAIL, store });
+const auth = createSignIn({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, appUrl, adminEmail: env.ADMIN_EMAIL, passwords: env.PASSWORD_SIGNIN === 'on', store });
 const pay = bkashPay({ mode: env.BKASH_MODE || 'sandbox', username: env.BKASH_USERNAME, password: env.BKASH_PASSWORD, appKey: env.BKASH_APP_KEY, appSecret: env.BKASH_APP_SECRET });
 const number = /^01[3-9]\d{8}$/.test(env.BKASH_NUMBER || '') ? env.BKASH_NUMBER : null; // used while there are no merchant keys
 const server = createApp({ port: PORT, appUrl, output: OUTPUT, store, auth, pay, number, secret: fs.readFileSync(secretFile, 'utf8'), convert, recheck, findPages, local });
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. Start with another one, for example: $env:PORT=4700; npm start` : e.message); process.exit(1); });
-const state = local ? 'Local mode: no sign-in, no limits' : `Sign-in: email and password, Google ${auth.google ? 'on' : 'off (add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env)'} | bKash: ${pay ? pay.mode : number ? `Send Money to ${number}, you approve each payment` : 'off, add BKASH_NUMBER or the merchant keys to .env'}`;
+const state = local ? 'Local mode: no sign-in, no limits' : `Sign-in: email and password ${auth.passwords ? 'on' : 'off (PASSWORD_SIGNIN=on in .env opens it)'}, Google ${auth.google ? 'on' : 'off (add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env)'} | bKash: ${pay ? pay.mode : number ? `Send Money to ${number}, you approve each payment` : 'off, add BKASH_NUMBER or the merchant keys to .env'}`;
 server.listen(PORT, HOST, () => console.log(`RECODE is running at ${appUrl}\n${state}`));
