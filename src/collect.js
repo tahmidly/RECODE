@@ -3,7 +3,9 @@
 // and per hover/focus state, so the rebuilt CSS keeps the original layout intent.
 export function collectPage() {
   const STATES = /^:(hover|focus|focus-visible|focus-within|active)$/;
-  const PSEUDOS = new Set(['::before', '::after', '::placeholder', '::marker', '::-webkit-details-marker']);
+  // Scrollbar parts too: a styled or hidden scrollbar (".rail::-webkit-scrollbar { display: none }") is part of the look.
+  const PSEUDOS = new Set(['::before', '::after', '::placeholder', '::marker', '::-webkit-details-marker', '::-webkit-scrollbar',
+    '::-webkit-scrollbar-track', '::-webkit-scrollbar-thumb', '::-webkit-scrollbar-button', '::-webkit-scrollbar-corner', '::-webkit-scrollbar-track-piece']);
   const SKIP_TAGS = new Set(['script', 'style', 'link', 'meta', 'noscript', 'template', 'base', 'title', 'head', 'param']);
   const LIVE_MEDIA = /width|height|orientation|aspect-ratio|prefers-color-scheme|prefers-reduced-motion/;
 
@@ -288,6 +290,18 @@ export function collectPage() {
     }
     return m[pe];
   }
+  // Conditions are joined with " && ". A variable set under one media query applies inside a rule under another
+  // only where both hold, so "(max-width: 1080px)" with "--d" from "(max-width: 820px)" is its own case.
+  const condParts = c => (c ? c.split(' && ') : []);
+  const condWithin = (inner, outer) => !inner || inner === outer || condParts(inner).every(x => condParts(outer).includes(x));
+  const condBoth = (a, b) => [...new Set([...condParts(a), ...condParts(b)])].join(' && ');
+  // Two width ranges that never meet ("min-width: 1024px" with "max-width: 640px") give no case at all.
+  const condPossible = c => {
+    let lo = 0, hi = Infinity;
+    for (const x of condParts(c)) if (x.startsWith('@media') && !/,|\bnot\b/.test(x))
+      for (const m of x.matchAll(/\((min|max)-width:\s*([\d.]+)px\)/g)) if (m[1] === 'min') lo = Math.max(lo, +m[2]); else hi = Math.min(hi, +m[2]);
+    return lo <= hi;
+  };
   // Best value for a variable in a context. Records other contexts that would change it.
   function lookup(name, el, pe, ctx, seen) {
     for (let e = el, p = pe; e; p ? (p = '') : (e = parentOf(e))) {
@@ -295,7 +309,7 @@ export function collectPage() {
       let hit = null;
       for (const d of defs) {
         if (d.state && e !== el) continue;
-        if ((!d.cond || d.cond === ctx.cond) && (!d.state || d.state === ctx.state)) hit = { value: d.value, el: e, pe: p };
+        if (condWithin(d.cond, ctx.cond) && (!d.state || d.state === ctx.state)) hit = { value: d.value, el: e, pe: p };
         else seen.push({ cond: d.cond, state: d.state, anc: d.anc });
       }
       if (hit) return hit.value === 'initial' ? null : hit;
@@ -323,7 +337,11 @@ export function collectPage() {
     }
     if (sub == null) return null;
     if (lengths.has(name) && sub.trim() === '0') sub = '0px'; // a bare 0 is not valid inside calc()
-    return resolve(value.slice(0, at) + (sub || ' ') + value.slice(i), el, pe, ctx, seen, depth + 1);
+    // Minified CSS writes "var(--x)var(--y)"; the browser keeps the two values apart, and so must the copy
+    // ("0px calc(-50%)", not "0pxcalc(-50%)").
+    const before = value.slice(0, at), after = value.slice(i);
+    const gap = sub && /[^\s(,]$/.test(before) ? ' ' : '', gap2 = sub && /^[^\s),]/.test(after) ? ' ' : '';
+    return resolve(before + gap + (sub || ' ') + gap2 + after, el, pe, ctx, seen, depth + 1);
   }
 
   // ---------- expand shorthands so single properties can be compared ----------
@@ -418,9 +436,9 @@ export function collectPage() {
       push(d, ctx, resolve(d.value, el, d.pe, ctx, seen));
       const done = new Set();
       for (const s of seen) {
-        const c = { cond: ctx.cond || s.cond, state: ctx.state || s.state, anc: ctx.anc || s.anc };
+        const c = { cond: condBoth(ctx.cond, s.cond), state: ctx.state || s.state, anc: ctx.anc || s.anc };
         const k = c.cond + '|' + c.state;
-        if (done.has(k) || (c.cond === ctx.cond && c.state === ctx.state)) continue;
+        if (done.has(k) || (c.cond === ctx.cond && c.state === ctx.state) || !condPossible(c.cond)) continue;
         done.add(k); push(d, c, resolve(d.value, el, d.pe, c, []));
       }
     }
@@ -487,6 +505,19 @@ export function collectPage() {
     const v = resolve(d.value, el, '', { cond: '', state: '', anc: null }, []); if (!v) continue;
     tmp.style.cssText = ''; tmp.style.setProperty('color', simplify(v, document.documentElement));
     if (tmp.style.color) tokens[name] = tmp.style.color;
+  }
+  // Keyframes that use var() take the values seen by the first part that runs them, since the copy keeps no such
+  // variables (a clip-path that opens a frame, the gap a marquee moves by). Left as var(), they would be dropped.
+  if (Object.values(keyframes).some(l => l.some(f => f.decls.some(d => d.value.includes('var('))))) {
+    const users = new Map();
+    for (const el of document.querySelectorAll('[data-rc-id]')) for (const pe of ['', '::before', '::after']) {
+      const names = getComputedStyle(el, pe || null).animationName;
+      if (names !== 'none') for (const name of names.split(/,\s*/)) if (keyframes[name] && !users.has(name)) users.set(name, [el, pe]);
+    }
+    for (const [name, [el, pe]] of users) for (const f of keyframes[name]) for (const d of f.decls) if (d.value.includes('var(')) {
+      const v = resolve(d.value, el, pe, { cond: '', state: '', anc: null }, []);
+      if (v && !v.includes('\uE000')) d.value = v;
+    }
   }
   probe.remove();
   const read = (s, a) => document.querySelector(s)?.[a] || '';

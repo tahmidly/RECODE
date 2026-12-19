@@ -22,7 +22,22 @@ export async function setWidth(page, width) {
   await page.waitForTimeout(300);
 }
 
+// Steps that bring a part into view (scrollIntoView) also scroll boxes that scroll inside the page, such as a page held
+// in a scrolling div, and scrolling the window back does not undo that. Such boxes go back to where they began: the top,
+// unless one already stood elsewhere when the page opened (a chat kept at its newest line).
+export const homeScroll = () => {
+  scrollTo({ top: 0, behavior: 'instant' });
+  const kept = window.__rcScrolls || new Map();
+  for (const e of document.querySelectorAll('body, body *')) {
+    if (e.scrollTop <= 0 && !kept.has(e)) continue;
+    const top = kept.get(e) ?? 0;
+    if (e.scrollTop !== top && /auto|scroll|hidden/.test(getComputedStyle(e).overflowY)) e.scrollTo({ top, behavior: 'instant' });
+  }
+};
+const noteScroll = () => { window.__rcScrolls = new Map([...document.querySelectorAll('body, body *')].filter(e => e.scrollTop > 0).map(e => [e, e.scrollTop])); };
+
 export async function shoot(page, width) {
+  await page.evaluate(homeScroll).catch(() => {});
   const measure = () => page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0));
   // Some pages keep growing for a moment after a resize. Wait until the height holds still.
   let height = await measure();
@@ -32,6 +47,9 @@ export async function shoot(page, width) {
     still = now === height ? still + 1 : 0;
     height = now;
   }
+  // A full-page picture paints parts far below the screen at once. Images marked decoding="async" are left blank there
+  // (only their box colour shows), though a visitor sees them, so they are drawn the plain way.
+  await page.evaluate(() => document.querySelectorAll('img[decoding="async"]').forEach(i => { i.decoding = 'sync'; })).catch(() => {});
   return page.screenshot({
     fullPage: true, animations: 'disabled', caret: 'hide', timeout: 120000, // tall pages on a busy server
     clip: { x: 0, y: 0, width, height: Math.min(height, MAX_HEIGHT) },
@@ -52,6 +70,7 @@ export async function scrollThrough(page) {
       new Promise(r => setTimeout(r, 6000)),
     ]);
   });
+  await page.evaluate(homeScroll);
 }
 
 // Icons taken from an external SVG sprite cannot work offline, so copy them into the page.
@@ -116,6 +135,11 @@ async function run(context, url, log, show, want) {
     if (!['image', 'font', 'stylesheet'].includes(r.request().resourceType()) || !r.ok()) return;
     pending.push(r.body().then(body => files.set(r.url(), { body, type: r.headers()['content-type'] || '' })).catch(() => {}));
   });
+  // The site's own scripts that failed to load. Without them a page that builds itself stays empty.
+  const site = new URL(url).hostname.replace(/^www\./, ''), broken = new Set();
+  const own = u => { try { const h = new URL(u).hostname.replace(/^www\./, ''); return h === site || h.endsWith('.' + site) || site.endsWith('.' + h); } catch { return false; } };
+  page.on('requestfailed', r => { if (r.resourceType() === 'script' && own(r.url())) broken.add(r.url()); });
+  page.on('response', r => { if (r.request().resourceType() === 'script' && r.status() >= 400 && own(r.url())) broken.add(r.url()); });
 
   log('Opening the page in Chrome');
   // Some sites drop a connection now and then. Up to two more tries save the whole build.
@@ -134,8 +158,15 @@ async function run(context, url, log, show, want) {
   });
   if (res && res.status() >= 400) throw new Error(`The site answered with HTTP ${res.status()}. It may block automated visits or need a login.`);
   await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  if (broken.size) {
+    log('The site did not answer. Trying again');
+    broken.clear();
+    await page.reload({ waitUntil: 'load', timeout: 60000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  }
 
   log('Scrolling to load images and fonts');
+  await page.evaluate(noteScroll).catch(() => {});
   await page.screenshot({ type: 'jpeg', quality: 70, timeout: 5000 }).then(p => show(p, 'The page as it opens', 1440), () => {});
   // Parts that wait hidden or moved aside until they come into view. They are noted before scrolling shows them.
   if (want('effects')) await page.evaluate(async () => {
@@ -158,12 +189,15 @@ async function run(context, url, log, show, want) {
     const P = ['opacity', 'transform', 'translate', 'scale', 'rotate', 'filter', 'color', 'background-color', 'border-top-color', 'box-shadow', 'visibility'];
     const base = new Map();
     for (const e of document.querySelectorAll('body *')) { if (base.size >= 6000) break; const c = getComputedStyle(e); base.set(e, P.map(p => c.getPropertyValue(p))); }
-    const turned = new Map();
+    const turned = new Map(), at = { now: scrollY, before: scrollY };
+    // The page is scrolled in jumps, so a class turned somewhere between the place before the last jump and this one.
+    const moved = () => { if (scrollY !== at.now) { at.before = at.now; at.now = scrollY; } };
+    addEventListener('scroll', moved, { passive: true });
     const watch = new MutationObserver(list => {
-      for (const m of list) { const t = turned.get(m.target) || { y: scrollY, count: 0, was: m.oldValue || '' }; t.count++; turned.set(m.target, t); }
+      for (const m of list) { const t = turned.get(m.target) || { y: scrollY, before: scrollY === at.now ? at.before : at.now, count: 0, was: m.oldValue || '' }; t.count++; turned.set(m.target, t); }
     });
     watch.observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
-    window.__rcTurn = { P, base, turned, watch };
+    window.__rcTurn = { P, base, turned, watch, moved };
   }).catch(() => {});
   // A canvas is pictured as it looks when the page opens, before scrolling paints more into it (particles, dust).
   // One that is empty then stays empty in the copy.
@@ -196,10 +230,10 @@ async function run(context, url, log, show, want) {
   // A class that kept changing after the scroll stopped, or went back, was changed by time (a carousel), not by scrolling.
   await page.evaluate(() => {
     const T = window.__rcTurn; if (!T) return;
-    T.watch.disconnect();
+    T.watch.disconnect(); removeEventListener('scroll', T.moved);
     for (const [e, t] of T.turned) {
       if (!T.mark || T.mark.get(e) !== t.count || t.count > 3 || e.className === t.was || typeof e.className !== 'string') continue;
-      e.setAttribute('data-rc-turn', Math.round(t.y));
+      e.setAttribute('data-rc-turn', `${Math.round(t.y)} ${Math.round(t.before)}`);
     }
   }).catch(() => {});
   // Stop carousels and tickers so every screenshot shows the same state.
@@ -226,7 +260,7 @@ async function run(context, url, log, show, want) {
   const probed = { moved: false };
   const mouse = want('effects') ? await findMouseVars(page, probed).catch(() => []) : [];
   // Back to the top, and time for values that ease with the scroll to come back too.
-  if (probed.moved) { await page.mouse.move(3, 3); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await page.waitForTimeout(1500); }
+  if (probed.moved) { await page.mouse.move(3, 3); await page.evaluate(homeScroll); await page.waitForTimeout(1500); }
   log('Reading layout and styles');
   const data = await page.evaluate(collectPage);
   // The noted parts that are now in place came in when they were first seen.
@@ -238,20 +272,30 @@ async function run(context, url, log, show, want) {
   })).catch(() => []);
   // Parts switched on by a class: their look before, and where in the screen their top was when it happened.
   const turns = await page.evaluate(() => {
-    const T = window.__rcTurn, out = [], seen = new Set();
+    const T = window.__rcTurn, out = [], seen = new Set(), found = [];
     if (!T) return out;
     for (const e of document.querySelectorAll('[data-rc-turn]')) {
-      const y = Number(e.dataset.rcTurn); e.removeAttribute('data-rc-turn');
+      const [y, before = y] = e.dataset.rcTurn.split(' ').map(Number); e.removeAttribute('data-rc-turn');
       if (e.closest('header, nav')) continue;
       let up = e, stays = false;
       for (; up && up !== document.body; up = up.parentElement) if (/fixed|sticky/.test(getComputedStyle(up).position)) { stays = true; break; }
       if (stays) continue;
-      const line = Math.round((e.getBoundingClientRect().top + scrollY - y) / innerHeight * 1000) / 1000;
+      // Where in the screen its top was: somewhere between lo (after the jump) and hi (before it).
+      const top = e.getBoundingClientRect().top + scrollY;
+      found.push({ e, top, lo: (top - Math.max(y, before)) / innerHeight, hi: (top - Math.min(y, before)) / innerHeight });
+    }
+    for (const { e, top, lo, hi } of found) {
+      // The scroll place at which it turned. Most scripts switch a part as its top comes a little way into the screen,
+      // so that line is taken where the jump allows it: a part then never comes in a whole jump late. Each part inside
+      // gets its own line from that place, as its top is further down.
+      const turnY = top - Math.min(hi, Math.max(lo, 0.85)) * innerHeight, eTop = top;
       for (const d of [e, ...[...e.querySelectorAll('[data-rc-id]')].slice(0, 40)]) {
         const was = T.base.get(d);
         if (!d.dataset.rcId || seen.has(d) || !was) continue;
         const c = getComputedStyle(d), from = {};
         T.P.forEach((p, i) => { if (c.getPropertyValue(p) !== was[i]) from[p] = was[i]; });
+        const r = d.getBoundingClientRect(), dTop = r.width || r.height ? r.top + scrollY : eTop; // one not laid out goes with its box
+        const line = Math.round((dTop - turnY) / innerHeight * 1000) / 1000;
         if (Object.keys(from).length) { seen.add(d); out.push({ id: Number(d.dataset.rcId), from, line }); }
       }
       if (out.length >= 200) break;

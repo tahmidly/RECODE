@@ -188,7 +188,7 @@ function Overview({ o, link }) {
                 <li key={i} className="flex items-center gap-3 text-sm">
                   {b.seconds === null ? <span className="size-2 shrink-0 rounded-full bg-white/30" aria-hidden="true" /> : <LoaderCircle className="size-4 shrink-0 animate-spin text-green" aria-hidden="true" />}
                   <span className="min-w-0 flex-1"><span translate="no" className="block truncate">{host(b.url)}</span><span className="block text-xs text-muted">{b.owner}</span></span>
-                  <span className="text-xs text-muted tabular-nums">{b.seconds === null ? `Waiting${b.queue ? `, ${b.queue}` : ''}` : `${Math.floor(b.seconds / 60)}:${String(b.seconds % 60).padStart(2, '0')}`}</span>
+                  <span className="text-xs text-muted tabular-nums">{b.seconds === null ? `Waiting${b.queue?.ahead ? `, ${b.queue.ahead} ahead` : ''}` : `${Math.floor(b.seconds / 60)}:${String(b.seconds % 60).padStart(2, '0')}`}</span>
                 </li>
               ))}
             </ul>

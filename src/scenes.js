@@ -63,7 +63,7 @@ export async function captureScenes(page, data, log, wanted = () => true) {
   // they come back to about the same value at the same scroll position, so a small bob does not lose the rest.
   const owned = new Set(found.skip.map(String)), restless = new Set();
   const LOOK = ['color', 'background-color', 'border-top-color', 'border-bottom-color', 'box-shadow', 'font-weight', 'text-decoration-line', 'opacity'];
-  const read = y => page.evaluate(async ({ y, owned, restless, spy, LOOK }) => {
+  const read = (y, edge = false) => page.evaluate(async ({ y, owned, restless, spy, LOOK, edge }) => {
     if (y !== null) scrollTo({ top: y, behavior: 'instant' });
     const frame = () => new Promise(r => requestAnimationFrame(() => r()));
     const look = () => {
@@ -108,8 +108,10 @@ export async function captureScenes(page, data, log, wanted = () => true) {
       const c = e.getAttribute('class') || '';
       if (known.get(e) !== c) { known.set(e, c); classes[e.dataset.rcId] = c; }
     }
-    return { y: scrollY, values: last, moving, marks, classes, eased: [...eased].filter(id => !still.has(id)) };
-  }, { y, owned: [...owned], restless: [...restless], spy: found.spy.map(l => l.id), LOOK });
+    // Parts out of the screen, which a script may leave as they were when they last showed (a line that fills while seen).
+    const off = edge ? [...document.querySelectorAll('[data-rc-id][style]')].filter(e => { const r = e.getBoundingClientRect(); return r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth; }).map(e => e.dataset.rcId) : [];
+    return { y: scrollY, values: last, moving, marks, classes, off, eased: [...eased].filter(id => !still.has(id)) };
+  }, { y, owned: [...owned], restless: [...restless], spy: found.spy.map(l => l.id), LOOK, edge });
 
   // First stand still at the top for a moment, to find what moves by itself.
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
@@ -132,7 +134,7 @@ export async function captureScenes(page, data, log, wanted = () => true) {
   }
   // Read a few places again. A value that is different now was moved by time, not by scrolling.
   const again = new Map();
-  for (const i of [0.2, 0.4, 0.6, 0.8].map(k => Math.floor(ys.length * k))) if (stops[i]) again.set(i, await read(ys[i]));
+  for (const i of [0.2, 0.4, 0.6, 0.8].map(k => Math.floor(ys.length * k))) if (stops[i]) again.set(i, await read(ys[i], true));
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await page.waitForTimeout(700);
 
@@ -152,7 +154,8 @@ export async function captureScenes(page, data, log, wanted = () => true) {
       const seen = stops.map(x => x.values[id]?.[prop] ?? '');
       if (seen.every(v => v === seen[0])) continue;
       const same = restless.has(id + '|' + prop) ? roughly : near;
-      if ([...again].some(([i, x]) => !same(x.values[id]?.[prop] ?? '', seen[i]))) continue;
+      // Not where the part is out of the screen: nobody sees it there, and its script may not have moved it back yet.
+      if ([...again].some(([i, x]) => !x.off.includes(id) && !same(x.values[id]?.[prop] ?? '', seen[i]))) continue;
       // What only bobs by itself, and does not change with the scroll beyond that, is left to the time recorders.
       if (same === roughly && seen.every(v => roughly(v, seen[0]))) continue;
       const item = track(seen, prop);
@@ -166,27 +169,42 @@ export async function captureScenes(page, data, log, wanted = () => true) {
   const ticking = new Set(Object.keys(b.classes)), changes = new Map();
   stops.forEach((x, i) => { for (const [id, c] of Object.entries(x.classes)) if (!owned.has(id) && !ticking.has(id) && data.nodes[id]) (changes.get(id) || changes.set(id, []).get(id)).push([i, c]); });
   const spyIds = new Set(found.spy.map(l => String(l.id)));
-  const switched = [...changes].filter(([id, list]) => list.length <= 6 && !spyIds.has(id) && list.some(([i]) => i > 0)).slice(0, 16);
+  const switched = [...changes].filter(([id, list]) => list.length <= 6 && !spyIds.has(id) && list.some(([i]) => i > 0)).slice(0, 80);
   const LOOKS = ['opacity', 'transform', 'color', 'background-color', 'border-top-color', 'box-shadow', 'filter', 'visibility'];
   const done = new Set([...lists.flat(), ...pageItems].map(i => i.id + '|' + i.prop));
+  // Each part needs its look under every class it gets. Parts read at the same place are read in one visit.
+  const plans = [], visits = new Map();
   for (const [id, list] of switched) {
     const first = { ...a.classes, ...b.classes }[id] ?? '';
     const at = stops.map((_, i) => { let c = first; for (const [j, v] of list) if (j <= i) c = v; return c; });
     const kinds = [...new Set(at)];
     if (kinds.length < 2 || kinds.length > 4) continue;
-    const looks = {};
-    for (const kind of kinds) {
-      looks[kind] = await page.evaluate(async ({ id, y, LOOKS }) => {
-        scrollTo({ top: y, behavior: 'instant' });
-        await new Promise(r => setTimeout(r, 1200));
-        const e = document.querySelector(`[data-rc-id="${id}"]`), o = {};
-        for (const d of [e, ...(e?.querySelectorAll('[data-rc-id]') || [])].slice(0, 30)) {
-          if (!d) continue;
-          const c = getComputedStyle(d); o[d.dataset.rcId] = LOOKS.map(p => c.getPropertyValue(p));
-        }
-        return o;
-      }, { id, y: ys[at.indexOf(kind)], LOOKS });
+    plans.push({ id, at, kinds });
+    for (const kind of kinds) { const y = ys[at.indexOf(kind)]; (visits.get(y) || visits.set(y, new Map()).get(y)).set(id, kind); }
+  }
+  const seenAt = new Map();
+  for (const [y, ids] of visits) seenAt.set(y, await page.evaluate(async ({ ids, y, LOOKS }) => {
+    scrollTo({ top: y, behavior: 'instant' });
+    await new Promise(r => setTimeout(r, 1200));
+    const all = {};
+    // The part is given the class itself, without easing, and read at once. A script that only updates the part while it
+    // is on screen may have left another class on it here, or still be easing towards it.
+    for (const [id, kind] of ids) {
+      const e = document.querySelector(`[data-rc-id="${id}"]`), o = all[id] = {};
+      const parts = [e, ...(e?.querySelectorAll('[data-rc-id]') || [])].slice(0, 30).filter(Boolean);
+      const was = e?.getAttribute('class'), styles = parts.map(d => d.getAttribute('style'));
+      if (e) e.setAttribute('class', kind);
+      for (const d of parts) d.style.setProperty('transition', 'none', 'important');
+      for (const d of parts) { const c = getComputedStyle(d); o[d.dataset.rcId] = LOOKS.map(p => c.getPropertyValue(p)); }
+      // Back as it was, still without easing, so nothing eases back afterwards.
+      if (e) { if (was === null) e.removeAttribute('class'); else e.setAttribute('class', was); }
+      for (const d of parts) void d.offsetWidth; // takes the restored look now
+      parts.forEach((d, k) => (styles[k] === null ? d.removeAttribute('style') : d.setAttribute('style', styles[k])));
     }
+    return all;
+  }, { ids: [...ids], y, LOOKS }));
+  for (const { id, at, kinds } of plans) {
+    const looks = Object.fromEntries(kinds.map(kind => [kind, seenAt.get(ys[at.indexOf(kind)])[id]]));
     for (const d of Object.keys(looks[kinds[0]])) LOOKS.forEach((prop, p) => {
       if (done.has(d + '|' + prop) || !data.nodes[d] || owned.has(d)) return;
       if (kinds.every(k => looks[k][d]?.[p] === looks[kinds[0]][d][p])) return;

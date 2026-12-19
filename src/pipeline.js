@@ -33,8 +33,9 @@ async function openSite(browser, read) {
     await page.goto(origin, { waitUntil: 'load' });
     await setWidth(page, w);
     await page.evaluate(() => document.fonts.ready.then(() => {}));
-    // Parts that come in when first seen were scrolled into view on the original before its pictures, so here too.
-    comesIn ??= await page.evaluate(async () => { const s = document.querySelector('script[src*="main.js"]'); return !!s && (await (await fetch(s.src)).text()).includes('IntersectionObserver'); }).catch(() => false);
+    // Parts that come in when first seen, and images that load only when near the screen, were scrolled
+    // into view on the original before its pictures, so here too.
+    comesIn ??= await page.evaluate(async () => { if (document.querySelector('[loading="lazy"]')) return true; const s = document.querySelector('script[src*="main.js"]'); return !!s && (await (await fetch(s.src)).text()).includes('IntersectionObserver'); }).catch(() => false);
     if (comesIn) { await scrollThrough(page); await page.waitForTimeout(700); }
   };
   return { page, load, close: () => context.close() };

@@ -242,6 +242,12 @@ export async function prepare(data, log) {
     const fill = plain(n, 'fill'); if (fill) n.attrs.fill = fill;
     let out = text(n);
     if (out.length < 2500) continue;
+    // Gradients, patterns and filters it fills with from another svg on the page come along into the file.
+    const own = new Set(all.map(k => k.attrs.id).filter(Boolean));
+    const wanted = new Set(all.flatMap(k => Object.values(k.attrs)).flatMap(v => [...String(v).matchAll(/url\(["']?#([^"')]+)/g)].map(m => m[1])).filter(id => !own.has(id)));
+    const borrowed = wanted.size ? [...walk(body)].filter(k => k.svg && wanted.has(k.attrs.id)) : [];
+    const open = `<${n.tag}${attrs({ attrs: { xmlns: 'http://www.w3.org/2000/svg', ...n.attrs } })}>`;
+    if (borrowed.length && out.startsWith(open)) out = `${open}<defs>${borrowed.map(text).join('')}</defs>${out.slice(open.length)}`;
     const c = [1440, 768, 390, 1920].map(w => data.computed[w]?.[n.id]).find(x => x?.b[2]);
     out = out.replace(/currentcolor/gi, c?.s.color || '#000');
     const box = c?.b || [0, 0, 24, 24];
@@ -305,6 +311,19 @@ export async function prepare(data, log) {
     }
     n.isSection = true;
   });
+
+  // ---------- tags the HTML parser would break apart ----------
+  // A page's scripts can put blocks inside a <p> (text split into lines as divs). Written out as HTML, the parser closes
+  // the <p> at the first block, so its class and every line after it fall outside. Such a <p> is written as a div.
+  const P_CLOSERS = /^(address|article|aside|blockquote|center|details|dialog|dir|div|dl|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|hr|li|dd|dt|main|menu|nav|ol|p|pre|search|section|summary|table|ul|xmp|listing|plaintext)$/;
+  const SCOPE = /^(button|table|caption|td|th|object|template|marquee|applet)$/;
+  const breaksP = n => kids(n).some(k => !k.svg && (P_CLOSERS.test(k.outTag) || (!SCOPE.test(k.outTag) && breaksP(k))));
+  for (const n of walk(body)) if (n.outTag === 'p' && !n.svg && breaksP(n)) {
+    n.outTag = 'div';
+    // A div has no default margins, so keep the 1em a <p> gets from the browser unless the author set them.
+    for (const p of ['margin-top', 'margin-bottom']) if (!list(n, p).length && Object.values(data.computed).some(c => c[n.id] && c[n.id].s[p] !== '0px'))
+      (n.entries[''] ||= {})[p] = [{ cond: '', state: '', anc: 0, value: '1em' }];
+  }
 
   // ---------- assets inside CSS values ----------
   log('Saving images and fonts');

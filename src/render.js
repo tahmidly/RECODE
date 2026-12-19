@@ -66,6 +66,14 @@ export async function render(model, helper, { debug = false } = {}) {
     if (!pass) { for (const sel in base) { for (const p in base[sel]) if (!usedBase[sel]?.has(p)) delete base[sel][p]; if (!Object.keys(base[sel]).length) delete base[sel]; } }
   }
 
+  // A page that scrolls on the desktop but was seen locked at some other width (a menu or pop-up was opening and
+  // switched scrolling off) keeps scrolling there too: that lock is a moment, not part of the design.
+  for (const n of [nodes[model.root], nodes[model.body]]) for (const p of ['overflow', 'overflow-y']) {
+    const l = n?.entries['']?.[p];
+    if (!l || /hidden|clip/.test(l.find(x => !x.cond && !x.state)?.value || '')) continue;
+    n.entries[''][p] = l.filter(x => !(x.cond && !x.state && /hidden|clip/.test(x.value)));
+  }
+
   // ---------- each element's own styles, grouped by context ----------
   const depthTo = (n, anc) => { let d = 0; for (let e = n; e; e = nodes[e.parent]) { if (e.id === anc) return d; d++; } return -1; };
   for (const n of [nodes[model.root], ...styled]) {
@@ -138,8 +146,17 @@ export async function render(model, helper, { debug = false } = {}) {
         if (i && l[i - 1].cond && x.cond && l[i - 1].cond !== x.cond) before.push([l[i - 1].cond, x.cond]);
       });
     }
-    const conds = [...new Set([...ctx.values()].map(c => c.cond))].sort((a, b) => width(a) - width(b));
-    for (let i = 0; i < 3; i++) for (const [a, b] of before) { const x = conds.indexOf(a), y = conds.indexOf(b); if (x > y) { conds.splice(x, 1); conds.splice(y, 0, a); } }
+    // Narrow screens first, but a value that came later in the original cascade stays later. A few passes of
+    // moving one block at a time do not settle a long chain (a container's max-width at five breakpoints), so
+    // each block waits until every block it must follow is out. A loop the cascade cannot satisfy falls back to width order.
+    const byWidth = [...new Set([...ctx.values()].map(c => c.cond))].sort((a, b) => width(a) - width(b));
+    const after = new Map(byWidth.map(c => [c, new Set()]));
+    for (const [a, b] of before) if (a !== b) after.get(b)?.add(a);
+    const conds = [], placed = new Set();
+    while (conds.length < byWidth.length) {
+      const next = byWidth.find(c => !placed.has(c) && [...after.get(c)].every(a => placed.has(a) || !after.has(a))) ?? byWidth.find(c => !placed.has(c));
+      conds.push(next); placed.add(next);
+    }
     for (const c of conds) for (const b of [...ctx.values()].filter(v => v.cond === c).sort((x, y) => stateRank(x.state) - stateRank(y.state))) { blocks.push({ ...b, section }); jobs.push(b.decls); }
   }
   const baseGroups = new Map(), specOf = sel => (sel.startsWith('*') ? 0 : 1);
@@ -211,6 +228,9 @@ export async function render(model, helper, { debug = false } = {}) {
   const blocky = n => { const c = comp(n); return c.length > 0 && c.every(s => s.display === 'none' || (!/^(inline|contents)/.test(s.display) && s.float === 'none' && !/absolute|fixed/.test(s.position))); };
   const boxes = n => { const c = comp(n); return c.length > 0 && c.every(s => /flex|grid/.test(s.display)); };
   const isPre = n => comp(n).some(s => /pre|break-spaces/.test(s['white-space'])) || n.outTag === 'textarea';
+  // Attributes the CSS reads with attr() (glyphs drawn by ::before from a data-* value) stay on the element.
+  const readByCss = new Set(order.flatMap(n => Object.values(n.entries || {}).flatMap(props => Object.values(props).flatMap(l => l.flatMap(x =>
+    [...String(x.value).matchAll(/\battr\(\s*([\w-]+)/g)].map(m => m[1].toLowerCase()))))).filter(k => !/^(on|class$|style$|id$)/.test(k)));
   function attrs(n) {
     const a = {};
     if (n.idUsed) a.id = n.attrs.id;
@@ -219,7 +239,7 @@ export async function render(model, helper, { debug = false } = {}) {
       if (v === undefined || k === 'class' || k === 'style' || k === 'id') continue;
       if (n.svg) { if (!/^(data-|on|xmlns:|version$|xml:)/.test(k) && !(k === 'xmlns')) a[k === 'xlink:href' ? 'href' : k] = v; }
       else if (k === 'name' && !/^(a|button|input|select|textarea|form|fieldset|output|map|img|slot)$/.test(n.outTag)) continue;
-      else if ((KEEP.has(k) || k.startsWith('aria-')) && !(k === 'value' && n.outTag === 'div')) a[k] = v;
+      else if ((KEEP.has(k) || k.startsWith('aria-') || readByCss.has(k)) && !(k === 'value' && n.outTag === 'div')) a[k] = v;
     }
     if (n.svg && n.attrs.id) a.id = n.attrs.id;
     if (n.outTag === 'img') a.alt ??= '';
@@ -343,8 +363,12 @@ for (const [element, from, line] of comingIn) {
   element.style.transition = 'none'; // waits as it is, without easing there
   for (const [property, value] of Object.entries(from)) element.style.setProperty(property, value);
   if (line === undefined) {
-    const parent = element.parentElement, clip = parent && parent !== document.body && getComputedStyle(parent);
-    const box = clip && /hidden|clip/.test(clip.overflowX + clip.overflowY) ? parent : element;
+    // The nearest box (up to three levels up) that clips it: a letter under a line is watched through that box.
+    let box = element;
+    for (let up = element.parentElement, i = 0; up && up !== document.body && i < 3; up = up.parentElement, i++) {
+      const clip = getComputedStyle(up);
+      if (/hidden|clip/.test(clip.overflowX + clip.overflowY)) { box = up; break; }
+    }
     if (!waitingIn.has(box)) { waitingIn.set(box, []); watcher.observe(box); }
     waitingIn.get(box).push([element, from]);
   }

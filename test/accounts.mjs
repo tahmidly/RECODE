@@ -10,6 +10,17 @@ import { createApp } from '../src/app.js';
 import { openStore } from '../src/store.js';
 import { PAID } from '../src/plans.js';
 import { launch } from '../src/capture.js';
+import { createQueue } from '../src/queue.js';
+// The line checks below are written for one build at a time; the server runs a few side by side (checked first).
+process.env.BUILDS_AT_ONCE = '1';
+{
+  const q = createQueue(3), started = [], hold = () => new Promise(r => setTimeout(r, 150));
+  const items = [1, 2, 3, 4].map(n => q.add(async () => { started.push(n); await hold(); return n; }));
+  await new Promise(r => setTimeout(r, 50));
+  const first = [...started], fourth = q.place(items[3]);
+  await Promise.all(items.map(i => i.result));
+  if (first.join() !== '1,2,3' || fourth.ahead !== 3 || started.join() !== '1,2,3,4') throw new Error('three builds should run side by side, the fourth waits');
+}
 
 const PORT = 4655, HOME = `http://localhost:${PORT}`, DAY = 864e5, shots = process.argv[2];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'recode-')), output = path.join(tmp, 'output'); fs.mkdirSync(output);

@@ -102,7 +102,8 @@ function Running({ url, log, picture, seconds = 0, off = [], address, onSkip }) 
         {scores.length > 0 && <Scores list={scores} className="mt-5 border-t border-line pt-5 lg:grid-cols-2 xl:grid-cols-4" />}
       </div>
     </div>
-    {address && (
+    {/* There is a design to skip to only once the page has been read. */}
+    {address && step >= 2 && (
       <div className="flex min-h-18 items-center justify-end border-t border-line px-5 py-3.5 sm:px-6">
         {can.length > 0
           ? <button disabled={asked} onClick={() => skip()} className={cn(button, 'h-11 max-sm:w-full max-sm:justify-center')}><SkipForward aria-hidden="true" />Skip to the design</button>
