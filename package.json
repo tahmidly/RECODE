@@ -24,6 +24,7 @@
     "test:feedback": "node test/feedback.mjs",
     "test:tailwind": "node test/tailwind.mjs",
     "test:nextjs": "node test/nextjs.mjs",
+    "test:popups": "node test/popups.mjs",
     "test:scene": "node test/scene.mjs && node test/menu.mjs"
   },
   "dependencies": {

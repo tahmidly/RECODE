@@ -7,6 +7,7 @@ import { collectPage, collectComputed } from './collect.js';
 import { scrollShots } from './scrollcheck.js';
 import { captureScroll, captureFade, captureReducedMotion } from './scroll.js';
 import { captureScenes } from './scenes.js';
+import { clearPopups } from './popups.js';
 import { captureHovers, findMouseVars, captureScrub, captureFollowers, captureToTop, captureDismiss } from './hover.js';
 import { captureLoops, captureMotion, watchText } from './loops.js';
 import { remember, relabel, volatile, readWidth, findRanges, mergeWidths } from './widths.js';
@@ -196,6 +197,9 @@ async function run(context, url, log, show, want) {
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
   }
 
+  // A popup that blocks the page is closed (or left out) before anything is read from it. Some open later, so there is a second look before reading.
+  const popups = [];
+  popups.push(...await clearPopups(page).catch(() => []));
   log('Scrolling to load images and fonts');
   await page.evaluate(noteScroll).catch(() => {});
   await page.screenshot({ type: 'jpeg', quality: 70, timeout: 5000 }).then(p => show(p, 'The page as it opens', 1440), () => {});
@@ -292,8 +296,10 @@ async function run(context, url, log, show, want) {
   const mouse = want('effects') ? await findMouseVars(page, probed).catch(() => []) : [];
   // Back to the top, and time for values that ease with the scroll to come back too.
   if (probed.moved) { await page.mouse.move(3, 3); await page.evaluate(homeScroll); await page.waitForTimeout(1500); }
+  popups.push(...await clearPopups(page, { wait: 2500 }).catch(() => []));
   log('Reading layout and styles');
   const data = await page.evaluate(collectPage);
+  data.popups = popups;
   // The noted parts that are now in place came in when they were first seen.
   const reveals = await page.evaluate(() => [...document.querySelectorAll('[data-rc-pre][data-rc-id]')].flatMap(e => {
     const pre = JSON.parse(e.dataset.rcPre), s = e.style, c = getComputedStyle(e), from = {};

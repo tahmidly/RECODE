@@ -145,7 +145,7 @@ export async function convert(url, log = () => {}, show = () => {}, signal = nul
       await fs.mkdir(path.dirname(to), { recursive: true });
       await fs.writeFile(to, a.body);
     }
-    const meta = await writeReport(dir, { name, url: data.url, title: model.title, seconds: Math.round((Date.now() - started) / 1000), widths }, best, data.shots, scroll, picture);
+    const meta = await writeReport(dir, { name, url: data.url, title: model.title, ...(data.popups?.length ? { popups: data.popups } : {}), seconds: Math.round((Date.now() - started) / 1000), widths }, best, data.shots, scroll, picture);
     return meta;
   } finally {
     signal?.removeEventListener('abort', stop);
