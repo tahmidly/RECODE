@@ -9,6 +9,8 @@ export function openStore(file, now = Date.now) {
   const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS designs (id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT UNIQUE, created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS designs_owner ON designs (owner, created);
     CREATE TABLE IF NOT EXISTS downloads (owner TEXT NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (owner, name));
@@ -68,7 +70,10 @@ export function openStore(file, now = Date.now) {
     CREATE INDEX IF NOT EXISTS events_who ON events (who, kind);
     CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, visitor TEXT NOT NULL, first INTEGER NOT NULL, views INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day, visitor));
   `);
-  const one = (sql, ...a) => db.prepare(sql).get(...a), all = (sql, ...a) => db.prepare(sql).all(...a), run = (sql, ...a) => db.prepare(sql).run(...a);
+  // A statement is compiled once for each text of SQL and used again.
+  const statements = new Map();
+  const prepared = sql => { let s = statements.get(sql); if (!s) statements.set(sql, s = db.prepare(sql)); return s; };
+  const one = (sql, ...a) => prepared(sql).get(...a), all = (sql, ...a) => prepared(sql).all(...a), run = (sql, ...a) => prepared(sql).run(...a);
   const together = work => { db.exec('BEGIN IMMEDIATE'); try { const r = work(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
 
   // The plan that counts right now: the most valuable one that is running.
@@ -97,7 +102,7 @@ export function openStore(file, now = Date.now) {
   function grant(owner, plan, days, by) {
     const after = one(`SELECT max(ends) e FROM payments WHERE owner = ? AND plan = ? AND status = 'paid' AND ends > ?`, owner, plan.id, now()).e;
     const starts = after || now();
-    run(`INSERT INTO payments (id, owner, plan, amount, status, created, starts, ends, given) VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?)`, randomUUID(), owner, plan.id, plan.price, now(), starts, starts + days * DAY, by);
+    listed = null; run(`INSERT INTO payments (id, owner, plan, amount, status, created, starts, ends, given) VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?)`, randomUUID(), owner, plan.id, plan.price, now(), starts, starts + days * DAY, by);
     return { starts, ends: starts + days * DAY };
   }
 
@@ -147,6 +152,20 @@ export function openStore(file, now = Date.now) {
   const event = (kind, who, url = null, detail = null) => run('INSERT INTO events (kind, who, created, url, detail) VALUES (?, ?, ?, ?, ?)', kind, who, now(), url, detail);
   const SESSION = 60 * 864e5; // 60 days, renewed while it is used
 
+  // Everyone with their counts (or one person), for the admin panel.
+  const people = (where, ...args) => all(`SELECT u.id, u.email, u.name, u.image, u.created, u.google IS NOT NULL AS google, u.password IS NOT NULL AS password, u.verified,
+          (SELECT count(*) FROM designs d WHERE d.owner = u.id AND d.name IS NOT NULL AND d.name NOT LIKE 'gone:%' AND d.deleted IS NULL) AS designs,
+          (SELECT max(created) FROM designs d WHERE d.owner = u.id AND d.name IS NOT NULL) AS lastDesign,
+          (SELECT count(*) FROM downloads w WHERE w.owner = u.id) AS downloads,
+          (SELECT coalesce(sum(amount), 0) FROM payments p WHERE p.owner = u.id AND p.status = 'paid' AND p.given IS NULL) AS spent,
+          (SELECT count(*) FROM events e WHERE e.who = u.id AND e.kind = 'failed') AS failed,
+          coalesce((SELECT max(created) FROM events e WHERE e.who = u.id AND e.kind = 'signin'), (SELECT max(ends) - 60 * 86400000 FROM sessions s WHERE s.user = u.id)) AS seen
+        FROM users u ${where} ORDER BY u.created DESC`, ...args).map(u => {
+    const p = running(u.id);
+    return { ...u, google: !!u.google, password: !!u.password, verified: !!u.verified, plan: p ? { id: p.id, plan: p.plan, ends: p.ends, given: p.given } : null };
+  });
+  // The counts are subqueries, so the whole list is slow with thousands of people: it is kept for 30 seconds (and dropped when someone signs up or a plan starts or ends). One person is asked for alone.
+  let listed = null;
   return {
     allowance, event, browserHash, noteBrowser, inviterOf: code => { const i = inviterOf(code); return i ? { id: i.id, name: firstName(i.name) } : null; }, codeOf,
     visit: (day, visitor) => run('INSERT INTO visits (day, visitor, first) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET views = views + 1', day, visitor, now()),
@@ -159,7 +178,7 @@ export function openStore(file, now = Date.now) {
       const found = one('SELECT id, verified FROM users WHERE google = ?', google) || one('SELECT id, verified FROM users WHERE google IS NULL AND email = ? COLLATE NOCASE ORDER BY created LIMIT 1', email);
       if (found) { run(`UPDATE users SET google = ?, email = ?, name = ?, image = ?, verified = 1${found.verified ? '' : ', password = NULL'} WHERE id = ?`, google, email, name, image, found.id); noteBrowser(found.id, browser); return found.id; }
       const id = `u_${randomUUID()}`;
-      run('INSERT INTO users (id, google, email, name, image, created) VALUES (?, ?, ?, ?, ?, ?)', id, google, email, name, image, now());
+      listed = null; run('INSERT INTO users (id, google, email, name, image, created) VALUES (?, ?, ?, ?, ?, ?)', id, google, email, name, image, now());
       // Only a brand-new account counts for an invite, and never your own.
       const inviter = inviterOf(ref);
       if (inviter && inviter.id !== id && browser && one('SELECT 1 x FROM browsers WHERE user = ? AND browser = ?', inviter.id, browser)) {
@@ -177,7 +196,7 @@ export function openStore(file, now = Date.now) {
     addPasswordUser: ({ email, name, password }) => together(() => {
       if (one('SELECT 1 x FROM users WHERE email = ? COLLATE NOCASE', email)) return null;
       const id = `u_${randomUUID()}`;
-      run('INSERT INTO users (id, email, name, image, created, password, verified) VALUES (?, ?, ?, ?, ?, ?, 0)', id, email, name, '', now(), password);
+      listed = null; run('INSERT INTO users (id, email, name, image, created, password, verified) VALUES (?, ?, ?, ?, ?, ?, 0)', id, email, name, '', now(), password);
       return id;
     }),
     passwordOf: email => one('SELECT id, password, name, image FROM users WHERE email = ? COLLATE NOCASE ORDER BY verified DESC, created LIMIT 1', email) || null,
@@ -323,7 +342,7 @@ export function openStore(file, now = Date.now) {
       const current = running(p.owner);
       // A bigger plan starts now. The same or a smaller one starts when the last one ends, so no paid day is lost.
       const starts = current && p.amount <= current.amount ? one(`SELECT max(ends) e FROM payments WHERE owner = ? AND status = 'paid'`, p.owner).e : now();
-      run(`UPDATE payments SET status = 'paid', trx_id = ?, starts = ?, ends = ? WHERE id = ?`, trxId, starts, starts + DAYS * DAY, id);
+      listed = null; run(`UPDATE payments SET status = 'paid', trx_id = ?, starts = ?, ends = ? WHERE id = ?`, trxId, starts, starts + DAYS * DAY, id);
     }),
     payments: owner => all(`SELECT plan, amount, status, trx_id AS trx, created, starts, ends FROM payments WHERE owner = ? AND status IN ('paid', 'checking', 'review', 'rejected') ORDER BY created DESC LIMIT 50`, owner),
 
@@ -362,22 +381,12 @@ export function openStore(file, now = Date.now) {
           userTimes: all('SELECT created FROM users WHERE created >= ?', since).map(u => u.created),
         };
       },
-      users: () => all(`SELECT u.id, u.email, u.name, u.image, u.created, u.google IS NOT NULL AS google, u.password IS NOT NULL AS password, u.verified,
-          (SELECT count(*) FROM designs d WHERE d.owner = u.id AND d.name IS NOT NULL AND d.name NOT LIKE 'gone:%' AND d.deleted IS NULL) AS designs,
-          (SELECT max(created) FROM designs d WHERE d.owner = u.id AND d.name IS NOT NULL) AS lastDesign,
-          (SELECT count(*) FROM downloads w WHERE w.owner = u.id) AS downloads,
-          (SELECT coalesce(sum(amount), 0) FROM payments p WHERE p.owner = u.id AND p.status = 'paid' AND p.given IS NULL) AS spent,
-          (SELECT count(*) FROM events e WHERE e.who = u.id AND e.kind = 'failed') AS failed,
-          coalesce((SELECT max(created) FROM events e WHERE e.who = u.id AND e.kind = 'signin'), (SELECT max(ends) - 60 * 86400000 FROM sessions s WHERE s.user = u.id)) AS seen
-        FROM users u ORDER BY u.created DESC`).map(u => {
-        const p = running(u.id);
-        return { ...u, google: !!u.google, password: !!u.password, verified: !!u.verified, plan: p ? { id: p.id, plan: p.plan, ends: p.ends, given: p.given } : null };
-      }),
+      users: () => (listed && now() - listed.at < 3e4 ? listed : (listed = { at: now(), rows: people('') })).rows,
+      user: id => people('WHERE u.id = ?', id)[0] || null,
       designs: (limit = 600) => all(`SELECT d.name, d.owner, d.created, d.deleted, u.name AS ownerName, u.email AS ownerEmail FROM designs d LEFT JOIN users u ON u.id = d.owner
         WHERE d.name IS NOT NULL AND d.name NOT LIKE 'gone:%' ORDER BY d.created DESC LIMIT ?`, limit),
       subscriptions: () => all(`SELECT p.id, p.owner, p.plan, p.amount, p.given, p.trx_id AS trx, p.created, p.starts, p.ends, u.name, u.email, u.image
         FROM payments p LEFT JOIN users u ON u.id = p.owner WHERE p.status = 'paid' ORDER BY p.ends DESC LIMIT 300`).map(p => ({ ...p, active: p.starts <= now() && p.ends > now(), waiting: p.starts > now() })),
-      user: id => one('SELECT id, email, name FROM users WHERE id = ?', id) || null,
       // Everything one person did, for their page in the admin panel.
       activity: id => ({
         designs: all('SELECT name, created, deleted FROM designs WHERE owner = ? AND name IS NOT NULL ORDER BY created DESC', id),
@@ -413,7 +422,7 @@ export function openStore(file, now = Date.now) {
       // A plan the person already has goes on after its last day. Any other plan starts now.
       give: (owner, plan, days, by) => together(() => grant(owner, plan, days, by)),
       // Ends every plan of a person today, also ones that were still to come. Their payments stay in the list.
-      end: owner => run(`UPDATE payments SET ends = ?, starts = min(starts, ?) WHERE owner = ? AND status = 'paid' AND ends > ?`, now(), now(), owner, now()).changes,
+      end: owner => (listed = null, run(`UPDATE payments SET ends = ?, starts = min(starts, ?) WHERE owner = ? AND status = 'paid' AND ends > ?`, now(), now(), owner, now()).changes),
     },
   };
 }

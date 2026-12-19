@@ -4,10 +4,11 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createQueue } from './queue.js';
+import { createLimit } from './limit.js';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIPv6 } from 'node:net';
-import { zipSync } from 'fflate';
+import { zip } from 'fflate';
 import { mime } from './pipeline.js';
 import { PAID, FREE, SITE_PAGES, REFER } from './plans.js';
 import { pageKey, zipSite } from './site.js';
@@ -25,7 +26,20 @@ const APP_PAGES = ['studio', 'account', 'sign-in', 'admin'];
 const inside = (base, rel) => { const p = path.resolve(base, '.' + path.sep + rel); return p.startsWith(base + path.sep) ? p : null; };
 const finite = n => (Number.isFinite(n) ? n : null); // JSON has no Infinity: null means no limit
 const refuse = (code, error, reason) => Object.assign(new Error(error), { status: code, reason });
-const json = (res, code, data) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(data)); };
+const json = (res, code, data, headers = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(data)); };
+
+// Who is asking, for the limits. Only nginx on this machine may say who the visitor is, so nobody can pretend to be another address.
+const LOOPBACK = /^(::1|(::ffff:)?127\.\d+\.\d+\.\d+)$/;
+function clientIp(req) {
+  const from = req.socket.remoteAddress || '';
+  if (!LOOPBACK.test(from)) return from;
+  const h = req.headers;
+  return String(h['cf-connecting-ip'] || h['x-real-ip'] || (h['x-forwarded-for'] || '').split(',')[0] || from).trim();
+}
+// Generous: a real person never meets these. Each is { burst, perMinute }, kept per signed-in person or per address.
+// ref and auth are kept per address, and in Bangladesh thousands of mobile users share one (carrier NAT), so those two are high.
+const LIMITS = { build: [10, 10], scan: [6, 6], share: [20, 20], ref: [300, 300], auth: [120, 120] };
+const TOO_MANY = 'Too many tries. Wait a moment and try again.';
 
 const closed = new BlockList();
 for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) closed.addSubnet(net, bits, 'ipv4');
@@ -79,21 +93,28 @@ async function sendFile(res, file, headers = {}, range = '') {
     res.end(body);
   } catch { json(res, 404, { error: 'Not found' }); }
 }
+// fflate's zip() packs in its own worker threads, so a big download never freezes the website.
+const zipFiles = files => new Promise((ok, no) => zip(files, (e, d) => (e ? no(e) : ok(Buffer.from(d)))));
 async function zipProject(dir) {
   const files = {};
   for (const f of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
     const full = path.join(f.parentPath, f.name), rel = path.relative(dir, full).replaceAll('\\', '/');
     if (f.isFile() && /^(index\.html$|css\/|js\/|assets\/)/.test(rel)) files[rel] = new Uint8Array(await fs.readFile(full));
   }
-  return Buffer.from(zipSync(files));
+  return zipFiles(files);
 }
 // What one design can be downloaded as. nextjs.js is loaded only when it is asked for.
 const ZIP_FORMATS = {
   html: { suffix: '', make: dir => zipProject(dir) },
-  next: { suffix: '-nextjs', make: async (dir, name) => { const { nextProject } = await import('./nextjs.js'); return Buffer.from(zipSync(await nextProject(dir, { name }))); } },
+  next: { suffix: '-nextjs', make: async (dir, name) => { const { nextProject } = await import('./nextjs.js'); return zipFiles(await nextProject(dir, { name })); } },
 };
 
-export function createApp({ port, appUrl, output, store, auth, pay, number = null, secret, convert, recheck, findPages, local = false }) {
+export function createApp({ port, appUrl, output, store, auth, pay, number = null, secret, convert, recheck, findPages, local = false, rates = {} }) {
+  const limits = Object.fromEntries(Object.entries({ ...LIMITS, ...rates }).map(([k, [burst, perMinute]]) => [k, createLimit({ burst, perMinute })]));
+  function slowDown(kind, key) {
+    const wait = limits[kind].take(key);
+    if (wait) throw Object.assign(refuse(429, TOO_MANY), { retry: wait });
+  }
   const home = new URL(appUrl), origins = [...new Set([home.origin, `http://localhost:${port}`, `http://127.0.0.1:${port}`])], hosts = origins.map(o => new URL(o).host);
   const folder = name => (/^[a-z0-9-]+$/.test(name || '') ? path.join(output, name) : null);
   const jobs = new Map();
@@ -109,7 +130,9 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   const lines = { convert: createQueue(), look: createQueue() }, MOST_WAITING = 40;
   // Paid plans and the owner go ahead of free builds in the line.
   const skipsLine = who => !!store.allowance(who).plan.priority;
+  const MOST_SCANS = 8; // Chrome opens for each one
   function mayBuild(who) {
+    if (!who.all) slowDown('build', who.id);
     if (!who.all && (store.busy(who.id) || store.building(who.id))) throw refuse(409, 'You already have a build running. Wait until it is done, or cancel it.');
     if (lines.convert.waiting() >= MOST_WAITING) throw refuse(503, 'Too many people are waiting right now. Try again in a few minutes.');
   }
@@ -226,6 +249,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (!store.allowance(who).plan.sites) throw refuse(402, 'Building every page of a website is part of Premium.', 'upgrade');
     if (site && action === 'continue') { mayBuild(who); store.resumeSite(id); buildSite(id, who); return json(res, 202, { id }); }
     if (id === 'scan') {
+      if (!who.all) slowDown('scan', who.id);
+      if (lines.look.waiting() >= MOST_SCANS) throw refuse(503, 'Too many websites are being searched right now. Try again in a minute.');
       const target = readUrl((await readJson(req)).url); if (!local) await checkPublic(target);
       // Asking again for the same website joins the search that is running. Another website replaces it.
       const last = looking.get(who.id), old = last && jobs.get(last.job);
@@ -388,7 +413,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (!who.panel) throw refuse(404, 'Not found');
     if (req.method === 'GET' && part === 'overview') {
       const users = store.admin.users();
-      const building = [...jobs.values()].filter(j => j.url && !j.done).map(j => ({ url: j.url, seconds: j.since ? Math.round((Date.now() - j.since) / 1000) : null, queue: j.since ? null : j.queue ?? null, log: j.since ? j.log.filter(e => e.type === 'log').map(e => e.text).slice(-120) : [], off: j.off || [], owner: users.find(u => u.id === j.owner)?.name || 'Guest' }));
+      const building = [...jobs.values()].filter(j => j.url && !j.done).map(j => ({ url: j.url, seconds: j.since ? Math.round((Date.now() - j.since) / 1000) : null, queue: j.since ? null : j.queue ?? null, log: j.since ? j.log.filter(e => e.type === 'log').map(e => e.text).slice(-120) : [], off: j.off || [], owner: store.admin.user(j.owner || '')?.name || 'Guest' }));
       return json(res, 200, { ...store.admin.overview(Date.now() - SHOWN_DAYS * 864e5), days: SHOWN_DAYS, building, newest: users.slice(0, 5).map(withOwner), latest: await Promise.all(store.admin.designs(40).filter(d => !d.deleted).slice(0, 6).map(designFacts)) });
     }
     if (req.method === 'GET' && part === 'report') {
@@ -397,7 +422,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       return json(res, 200, store.admin.report(since));
     }
     if (req.method === 'GET' && part === 'users' && id) {
-      const u = store.admin.users().find(x => x.id === id);
+      const u = store.admin.user(id);
       if (!u) return json(res, 404, { error: 'That person was not found.' });
       const a = store.admin.activity(id);
       return json(res, 200, { user: withOwner(u), ...a, designs: await Promise.all(a.designs.map(d => designFacts({ ...d, owner: id }))) });
@@ -441,7 +466,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       res.writeHead(303, { location: `/account?payment=${result}` }); return res.end();
     }
 
-    if (what === 'ref' && req.method === 'POST') return await refCookie(req, res);
+    if (what === 'ref' && req.method === 'POST') { slowDown('ref', clientIp(req)); return await refCookie(req, res); }
     const who = await identify(req, res);
     if (what === 'invite') { const i = who.user && !local && inviteOf(who); if (!i) throw refuse(401, 'Sign in with Google to invite friends.', 'signin'); return json(res, 200, i); }
     if (what === 'me') return json(res, 200, await meOf(who, url.searchParams.has('full')));
@@ -522,6 +547,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (what === 'designs' && which === 'share' && (req.method === 'POST' || req.method === 'DELETE')) {
       if (!who.user || local) throw refuse(401, 'Sign in with Google to share a design.', 'signin');
       if (req.method === 'DELETE') { store.unshare(who.id, name); return json(res, 200, { stopped: true }); }
+      slowDown('share', who.id);
       if (!await shareSize(dir).catch(() => null)) throw refuse(409, 'This design has no pictures to share yet.');
       const r = store.share(who.id, name);
       if (!r) throw refuse(404, 'Not found');
@@ -574,7 +600,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (req.method === 'GET' && parts[0] === 'd' && (parts.length === 2 || parts.length === 3)) return await sharePage(req, res, parts[1], parts[2]);
       if (req.method === 'GET' && parts[0] === 'r' && parts.length === 2) { countVisit(req); return await invitePage(req, res, parts[1]); }
       if (parts[0] === 'api') return await api(req, res, url, parts.slice(1));
-      if (parts[0] === 'auth') { if (!await auth.handle?.(req, res, url)) json(res, 404, { error: 'Not found' }); return; }
+      if (parts[0] === 'auth') { slowDown('auth', clientIp(req)); if (!await auth.handle?.(req, res, url)) json(res, 404, { error: 'Not found' }); return; }
       if (APP_PAGES.includes(parts[0])) return await appPage(req, res, url, parts[0]);
       if (parts[0] === 'view' || (local && parts[0] === 'output')) {
         const view = parts[0] === 'view', name = parts[view ? 2 : 1], rel = parts.slice(view ? 3 : 2).join('/') || 'index.html';
@@ -592,7 +618,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       return;
     } catch (e) {
       if (res.headersSent) return res.end();
-      if (e.status) return json(res, e.status, { error: e.message, reason: e.reason });
+      if (e.status) return json(res, e.status, { error: e.message, reason: e.reason }, e.retry ? { 'retry-after': String(e.retry) } : {});
       if (e.code === 'ENOENT' || e instanceof URIError) return json(res, 404, { error: 'Not found' });
       console.error(e); json(res, 500, { error: 'Something went wrong. Try again.' });
     }

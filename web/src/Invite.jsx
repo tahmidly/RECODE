@@ -6,8 +6,6 @@ import { button } from './ui.jsx';
 import { Mark } from './Follow.jsx';
 import { copy, facebookUrl, messengerUrl, nudgeClosed, nudgeOpen, nudgeShown, onPhone, postText, startLang, whatsappUrl } from '@/lib/invite';
 
-const MILESTONES = [[5, 'Plus free for 30 days'], [20, 'Premium free for 30 days']];
-
 // Shows "Copied" for two seconds after the thing is copied
 export function useCopied() {
   const [done, setDone] = useState(false);
@@ -15,76 +13,56 @@ export function useCopied() {
   return [done, async text => setDone(await copy(text))];
 }
 
-// Native share where the phone has it, then Facebook, Messenger on a phone, and WhatsApp
-export function ShareButtons({ link, post }) {
+// Native share where the phone has it, then Facebook, Messenger on a phone, and WhatsApp. Extra buttons (children) come last.
+export function ShareButtons({ link, post, item = button, className = 'mt-3 flex flex-wrap gap-2', disabled, children }) {
   const phone = onPhone(), canShare = typeof navigator.share === 'function';
   const share = () => navigator.share({ text: post.slice(0, post.lastIndexOf(link)).trim(), url: link }).catch(() => {});
+  const off = disabled ? { 'aria-disabled': true, tabIndex: -1, onClick: e => e.preventDefault() } : {};
+  const cls = cn(item, disabled && 'pointer-events-none opacity-45');
   return (
-    <div className="mt-3 flex flex-wrap gap-2">
-      {canShare && <button onClick={share} className={button}><Share2 aria-hidden="true" />Share</button>}
-      <a href={facebookUrl(link)} target="_blank" rel="noopener noreferrer" className={button}><Mark className="size-4" /><span translate="no">Facebook</span></a>
-      {phone && <a href={messengerUrl(link)} target="_blank" rel="noopener noreferrer" className={button}><MessageCircle aria-hidden="true" /><span translate="no">Messenger</span></a>}
-      <a href={whatsappUrl(post)} target="_blank" rel="noopener noreferrer" className={button}><Send aria-hidden="true" /><span translate="no">WhatsApp</span></a>
+    <div className={className}>
+      {canShare && <button onClick={share} disabled={disabled} className={cls}><Share2 aria-hidden="true" />Share</button>}
+      <a href={facebookUrl(link)} target="_blank" rel="noopener noreferrer" {...off} className={cls}><Mark className="size-4" /><span translate="no">Facebook</span></a>
+      {phone && <a href={messengerUrl(link)} target="_blank" rel="noopener noreferrer" {...off} className={cls}><MessageCircle aria-hidden="true" /><span translate="no">Messenger</span></a>}
+      <a href={whatsappUrl(post)} target="_blank" rel="noopener noreferrer" {...off} className={cls}><Send aria-hidden="true" /><span translate="no">WhatsApp</span></a>
+      {children}
     </div>
   );
 }
 
-const Tile = ({ n, label }) => <div className="rounded-[22px] border border-line bg-[#080b0a] px-5 py-4"><p className="text-[42px] leading-none font-medium tracking-tight tabular-nums">{n}</p><p className="mt-2 text-sm text-muted">{label}</p></div>;
+// Same look as the choices under the address on the Build page
+const choice = 'inline-flex h-12 cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-white/5 px-4 text-sm font-medium whitespace-nowrap hover:border-white/30 disabled:cursor-default disabled:opacity-45 disabled:hover:border-line [&>svg]:size-4';
 
 export default function Invite({ me }) {
-  const invite = me.invite, gift = invite?.gift ?? 3, reward = invite?.reward ?? 3;
-  // Without an account link (local mode) the page still shows how it works
+  const invite = me.invite, gift = invite?.gift ?? 3, reward = invite?.reward ?? 3, ready = !!invite?.link;
+  // Without an account link (local mode) the page keeps its shape with a sample link
   const link = invite?.link || `${location.origin}/r/yourcode`;
-  const [lang, setLang] = useState(startLang), [linkCopied, copyLink] = useCopied(), [postCopied, copyPost] = useCopied();
-  const post = postText(lang, link, gift);
-  const active = invite?.active ?? 0, next = invite ? invite.next : { at: 5, planName: 'Plus' };
-  const tab = (id, name) => <button type="button" lang={id} aria-pressed={lang === id} onClick={() => setLang(id)} translate="no" className={cn('h-8 rounded-lg px-3 text-sm font-medium', lang === id ? 'bg-white/12 text-ink' : 'text-muted hover:text-ink')}>{name}</button>;
+  const [linkCopied, copyLink] = useCopied(), [postCopied, copyPost] = useCopied();
+  const post = postText(startLang(), link, gift);
+  const joined = invite?.friends ?? 0, active = invite?.active ?? 0, next = invite ? invite.next : { at: 5, planName: 'Plus' };
   return (
-    <div className="max-w-3xl">
-      <section className="rounded-[22px] border border-green bg-[#080b0a] p-7">
-        <span className="grid size-12 place-items-center rounded-2xl bg-green/15 text-green"><Gift className="size-6" aria-hidden="true" /></span>
-        <h2 className="mt-5 text-3xl font-medium tracking-[-0.04em] sm:text-[42px] sm:leading-none">{`Give ${gift} builds, get ${reward} builds`}</h2>
-        <p className="mt-3 max-w-xl text-muted">{`Friends get ${gift} free builds when they join with your link. You get ${reward} more when they finish their first design.`}</p>
-        <div className="mt-7 flex flex-col gap-2 sm:flex-row">
-          <p translate="no" className="flex h-12 min-w-0 flex-1 items-center rounded-xl border border-line bg-white/[0.03] px-4 font-mono text-sm"><span className="truncate">{link}</span></p>
-          <button onClick={() => copyLink(link)} className="btn-green inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 font-medium">{linkCopied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}{linkCopied ? 'Copied' : 'Copy link'}</button>
+    <div>
+      <div className="rounded-2xl border border-white/15 bg-panel">
+        <p className="px-5 pt-5 text-sm text-muted sm:px-7 sm:pt-6">{`Friends get ${gift} free builds. You get ${reward} when they make their first design.`}</p>
+        <div className="flex items-center gap-3 px-5 pt-3 sm:px-7 max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
+          <p translate="no" className="flex h-16 min-w-0 flex-1 items-center font-mono text-lg tracking-tight sm:h-20 sm:text-xl"><span className="truncate">{link}</span></p>
+          <button onClick={() => copyLink(link)} disabled={!ready} className="btn-green inline-flex h-12 items-center justify-center gap-2 rounded-xl px-7 font-medium disabled:opacity-45 sm:min-w-40">{linkCopied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}{linkCopied ? 'Copied' : 'Copy link'}</button>
         </div>
-        {!invite && <p className="mt-3 text-sm text-muted">Sign in with Google to get your own link.</p>}
-        <ShareButtons link={link} post={post} />
-      </section>
-
-      <section aria-labelledby="post" className="mt-6 rounded-[22px] border border-line bg-[#080b0a] p-7">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 id="post" className="font-medium">Ready-made Facebook post</h2><p className="mt-0.5 text-sm text-muted">Copy it, paste it in a group or on your timeline.</p></div>
-          <div className="flex rounded-xl bg-white/5 p-1">{tab('bn', 'বাংলা')}{tab('en', 'English')}</div>
-        </div>
-        <p translate="no" lang={lang} className="mt-4 rounded-xl border border-line bg-white/[0.03] p-4 text-sm leading-relaxed break-words whitespace-pre-line">{post}</p>
-        <button onClick={() => copyPost(post)} className={cn(button, 'mt-4')}>{postCopied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{postCopied ? 'Copied' : 'Copy post'}</button>
-      </section>
-
-      <div className="mt-6 grid grid-cols-3 gap-3">
-        <Tile n={invite?.friends ?? 0} label="Friends joined" /><Tile n={active} label="Finished a design" /><Tile n={invite?.earned ?? 0} label="Builds earned" />
+        <ShareButtons link={link} post={post} item={choice} disabled={!ready} className="flex flex-wrap items-center gap-2 p-3 sm:px-4 sm:pb-4">
+          <button onClick={() => copyPost(post)} disabled={!ready} className={choice}>{postCopied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{postCopied ? 'Copied' : 'Copy post'}</button>
+        </ShareButtons>
       </div>
 
-      <section aria-labelledby="steps" className="mt-6 rounded-[22px] border border-line bg-[#080b0a] p-7">
-        <h2 id="steps" className="font-medium">{next ? `${active} of ${next.at} friends` : 'Every reward is yours'}</h2>
-        <p className="mt-0.5 text-sm text-muted">{next ? `${next.planName} free for 30 days at ${next.at}` : 'Thank you for sharing RECODE.'}</p>
-        <div role="progressbar" aria-label="Progress to the next reward" aria-valuemin={0} aria-valuemax={next?.at ?? 1} aria-valuenow={next ? active : 1} className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-green transition-[width] duration-700" style={{ width: `${next ? Math.min(100, (active / next.at) * 100) : 100}%` }} /></div>
-        <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-          {MILESTONES.map(([at, name]) => {
-            const reached = active >= at;
-            return (
-              <li key={at} className={cn('flex items-center gap-3 rounded-xl border px-4 py-3 text-sm', reached ? 'border-green/40 bg-green/8' : 'border-line')}>
-                <span className={cn('grid size-6 shrink-0 place-items-center rounded-full', reached ? 'bg-green text-night' : 'border border-line text-muted')}>{reached ? <Check className="size-3.5" aria-hidden="true" /> : <span className="text-xs tabular-nums">{at}</span>}</span>
-                <span><span className="font-medium">{`${at} friends`}</span><span className="block text-muted">{name}</span></span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      {invite?.from && <p className="mt-6 text-sm text-muted">{`You joined with ${invite.from}'s invite and got ${gift} builds.`}</p>}
-      <p className="mt-4 text-xs text-muted">Only new accounts count. Bonus builds never expire and are used after your plan's builds.</p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1 text-sm text-muted">
+        <p className="tabular-nums">{`${joined} friends joined`} · {`${active} made a design`} · {`${invite?.earned ?? 0} builds earned`}</p>
+        {next && (
+          <div className="flex items-center gap-3">
+            <div role="progressbar" aria-label="Progress to the next reward" aria-valuemin={0} aria-valuemax={next.at} aria-valuenow={active} className="h-1 w-24 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-green transition-[width] duration-700" style={{ width: `${Math.min(100, (active / next.at) * 100)}%` }} /></div>
+            <span className="tabular-nums">{`${Math.max(0, next.at - active)} more for ${next.planName} free`}</span>
+          </div>
+        )}
+      </div>
+      <p className="mt-2 px-1 text-xs text-muted">Only new Google accounts count.{invite?.from && <> {`You joined with ${invite.from}'s invite and got ${gift} builds.`}</>}</p>
     </div>
   );
 }

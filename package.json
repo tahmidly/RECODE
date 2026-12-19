@@ -14,6 +14,7 @@
     "test:referral": "node test/referral.mjs",
     "test:share": "node test/share.mjs",
     "test:queue": "node test/queue.mjs",
+    "test:limit": "node test/limit.mjs",
     "lint": "node web/node_modules/oxlint/bin/oxlint",
     "test:lang": "node test/lang.mjs",
     "test:tailwind": "node test/tailwind.mjs",

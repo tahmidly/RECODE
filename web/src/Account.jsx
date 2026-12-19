@@ -177,7 +177,7 @@ export default function Account() {
   useEffect(() => { if (me?.user && place === 'sales' && !owner) go(''); }, [me, place]); // eslint-disable-line react-hooks/exhaustive-deps
   const loading = !me || ((place === '' || place === 'designs') && (!projects || !sites));
   const building = !!me?.job || !!sites?.some(s => s.pages.some(p => p.status === 'waiting' || p.status === 'building'));
-  useEffect(() => { if (!building) return; const t = setInterval(() => { readSites().then(setSites).catch(() => {}); if (me?.job) getMe().then(m => setMe(old => ({ ...old, job: m.job }))).catch(() => {}); }, 1500); return () => clearInterval(t); }, [building, !!me?.job]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!building) return; const t = setInterval(() => { readSites().then(setSites).catch(() => {}); if (me?.job) getMe().then(m => setMe(old => ({ ...old, job: m.job }))).catch(() => {}); }, 3000); return () => clearInterval(t); }, [building, !!me?.job]); // eslint-disable-line react-hooks/exhaustive-deps
   // A single page that finished while another part of the dashboard was open
   const had = useRef(null); useEffect(() => { if (had.current && !me?.job) reload().catch(() => {}); had.current = me?.job?.id; }, [me?.job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const built = sites?.reduce((n, s) => n + s.pages.filter(p => p.name).length, 0);

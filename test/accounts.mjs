@@ -49,6 +49,7 @@ const pay = {
 const store = openStore(path.join(tmp, 'test.db'), () => clock);
 const asked = [], skipped = []; // what the converter was told to leave out
 const app = createApp({
+  rates: { build: [1e6, 1e6] }, // the plan tests build in a row, much faster than a person
   port: PORT, appUrl: HOME, output, store, secret: 'test', pay, recheck: async n => JSON.parse(fs.readFileSync(path.join(output, n, 'report/result.json'))),
   auth: { on: false, user: async req => people[/test_user=(\w+)/.exec(req.headers.cookie || '')?.[1]] || null },
   findPages: async (url, { signal }) => (slow && await new Promise(r => setTimeout(r, slow)), signal.aborted) ? Promise.reject(new Error('replaced')) : ({ url, title: 'Example', limit: 50, pages: [url, `${url}about`, `${url}bad`, `${url}contact`].map((u, i) => ({ url: u, similar: i === 3 ? [`${url}shop/a`, `${url}shop/b`] : [] })) }),

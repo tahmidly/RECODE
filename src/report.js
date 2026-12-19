@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { makeCover } from './pixels.js';
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
@@ -15,6 +16,8 @@ export async function writeReport(dir, info, results, originals, scroll, picture
     await fs.writeFile(path.join(folder, `diff-${w}.png`), r.diff);
   }
   if (scroll) for (const [i, s] of scroll.entries()) for (const [k, b] of [['original', s.original], ['rebuilt', s.rebuilt], ['diff', s.diff]]) await fs.writeFile(path.join(folder, `scroll-${i + 1}-${k}.png`), b);
+  // The small picture for the lists is made here, in the build process, so the web server never has to decode the big one.
+  await makeCover(path.join(folder, 'rebuilt-1440.png'), path.join(folder, 'cover.png')).catch(() => {}); // the web server makes it later if this fails
   const meta = { ...info, scroll: scroll && { match: Math.floor(scroll.reduce((t, s) => t + s.match, 0) / scroll.length * 100) / 100, stops: scroll.map(s => ({ label: s.label, y: s.y, match: s.match })) }, match, heights: Object.fromEntries(Object.entries(results).map(([w, r]) => [w, r.heights])), checked: new Date().toISOString() };
   await fs.writeFile(path.join(folder, 'result.json'), JSON.stringify(meta, null, 2));
   const rows = Object.keys(match).sort((a, b) => b - a).map(w => `<h2>${w}px: ${match[w]}% match</h2>

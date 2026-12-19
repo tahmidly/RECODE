@@ -123,5 +123,10 @@ const mine = await (await get('/api/me?full', { cookie: 'test_user=ann' })).json
 check('/api/me and /api/invite carry the invite and the bonus', mine.invite.link === `${HOME}/r/${code}` && mine.invite.gift === 3 && mine.invite.reward === 3 && typeof mine.bonus === 'number' && api.code === code);
 check('guests get no invite', (await get('/api/invite')).status === 401 && (await (await get('/api/me?full')).json()).invite === undefined);
 
+// ---------- Limits: 300 a minute for each address (the one nginx passes on), then 429 with Retry-After
+let last; for (let i = 0; i < 400; i++) last = await post('nothere', { 'x-real-ip': '9.9.9.9' });
+check('invite calls past 300 in a minute from one address is refused with Retry-After', last.status === 429 && +last.headers.get('retry-after') > 0 && (await last.json()).error.startsWith('Too many'));
+check('another address is not affected', (await post('nothere', { 'x-real-ip': '9.9.9.10' })).status === 200);
+
 app.close(); store.close(); fs.rmSync(dir, { recursive: true, force: true });
 if (failed) { console.log(`${failed} failed`); process.exit(1); } console.log('All referral checks passed');

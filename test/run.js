@@ -15,5 +15,8 @@ try {
   assert.doesNotMatch(html, /<span><\/span>/);
   assert.match(css, /:hover/); assert.match(css, /repeat\(3, 1fr\)/); assert.match(css, /max-width: 500px/); assert.match(css, /--brand: #0b5fff/);
   assert.match(css, /:hover \.[\w-]+/, 'card hover changes its title');
+  // The cover for the lists is made by the build itself, so the web server never has to decode the big picture.
+  const cover = fs.readFileSync(path.join(dir, 'report/cover.png'));
+  assert.deepEqual([cover.readUInt32BE(16), cover[1]], [480, 0x50], 'the build made a 480 wide cover');
   console.log('All checks passed', result.match);
 } finally { s.close(); if (dir) fs.rmSync(dir, { recursive: true }); }
