@@ -41,5 +41,5 @@ export function watchMemory(pid, { maxMB, every = 5000, read = readProcs, onHeav
   return () => clearInterval(timer);
 }
 
-export const BUILD_MINUTES = () => { const n = Number(process.env.BUILD_MINUTES); return n > 0 ? n : 8; };
+export const BUILD_MINUTES = () => { const n = Number(process.env.BUILD_MINUTES); return n > 0 ? n : 25; };
 export const BUILD_MAX_MB = () => { const n = Number(process.env.BUILD_MAX_MB); return n > 0 ? n : 1500; };

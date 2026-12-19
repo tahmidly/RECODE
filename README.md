@@ -145,5 +145,5 @@ Results are kept in `output/`. Converting the same URL again makes a new folder,
 - Block and challenge pages (Vercel, Cloudflare, DataDome and similar) are recognised: the build stops with a clear message and the build is given back. Nothing is saved.
 - One URL is one page. Convert pages you own or have permission to copy. Text, images and fonts still belong to their owners.
 
-`BUILD_MINUTES` (default 8) ends a build that runs longer than that, counted from when it starts running and not while it waits in the line.
+`BUILD_MINUTES` (default 25; normal builds on the server take 1 to 21 minutes) ends a build that runs longer than that, counted from when it starts running and not while it waits in the line.
 `BUILD_MAX_MB` (default 1500) ends a build whose process tree, Chrome included, grows past that memory, measured as PSS so Chrome's shared pages are not counted once per process (checked every 5 seconds on Linux; RECODE's own `MemoryMax=4G` is the hard stop; the server sets 3500); both give the build back and kill Chrome too.

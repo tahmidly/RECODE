@@ -11,7 +11,7 @@ Environment=CHROME=light
 # One build at a time keeps Chrome well inside RECODE's 4 GB next to the website.
 Environment=BUILDS_AT_ONCE=1
 # A build that runs longer than this many minutes, or whose Chrome grows past this many MB, is ended and given back.
-Environment=BUILD_MINUTES=8
+Environment=BUILD_MINUTES=25
 # Measured as PSS; RECODE's own cgroup cap MemoryMax=4G is the hard stop, this guard stops one runaway build first.
 Environment=BUILD_MAX_MB=3500
 Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/recode/browsers
