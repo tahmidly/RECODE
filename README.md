@@ -87,7 +87,7 @@ Cloudflare: add a Cache Rule for hostname `recode.meer.men` where the path is `/
 
 ### Going live by itself
 
-On the server a timer looks at the `main` branch on GitHub every minute. A new version is first started on another port. Only when it answers, and no page is being built, it takes over. If it does not answer afterwards, the old version comes back by itself. `.env`, `data` and `output` are never touched, and the last five copies of `data` are in `/var/lib/recode-deploy`.
+On the server a timer looks at the `main` branch on GitHub every minute. A new version is first started on another port. Only when it answers does it take over. It waits up to 20 minutes for pages that are being built to finish, then takes over anyway and any build still running stops. The script itself is installed by hand, so after changing it run `sudo install -m 755 deploy/recode-deploy.sh /usr/local/sbin/recode-deploy`. If it does not answer afterwards, the old version comes back by itself. `.env`, `data` and `output` are never touched, and the last five copies of `data` are in `/var/lib/recode-deploy`.
 
 ```
 sudo install -m 755 deploy/recode-deploy.sh /usr/local/sbin/recode-deploy

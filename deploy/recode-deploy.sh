@@ -41,8 +41,14 @@ if [ "$shot" != "$(node -p "require('$APP/node_modules/playwright-core/package.j
   PLAYWRIGHT_BROWSERS_PATH=$APP/browsers node "$NEXT/node_modules/playwright-core/cli.js" install chromium-headless-shell || refuse 'Chrome could not be installed'
 fi
 
-# 4. Wait until nobody's page is being built
-for i in $(seq 240); do pgrep -u recode -f build-worker.js > /dev/null || break; [ "$i" = 1 ] && echo 'Waiting for a build to finish'; [ "$i" = 240 ] && { echo 'Still building, trying again later'; exit 0; }; sleep 5; done
+# 4. Wait until nobody's page is being built. After 20 minutes go live anyway, or a busy site would never get the new version.
+# (This whole run holds the lock, so the next timer runs do nothing until it is done.)
+for i in $(seq 240); do
+  pgrep -u recode -f build-worker.js > /dev/null || break
+  [ "$i" = 1 ] && echo 'Waiting for a build to finish'
+  [ "$i" = 240 ] && echo 'Still building after 20 minutes, going live anyway: running builds will stop'
+  sleep 5
+done
 
 # 5. Swap, with a copy of the old version and of the database
 rsync -a --delete "${KEEP[@]}" "$APP/" "$PREV/"
