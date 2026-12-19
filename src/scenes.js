@@ -21,11 +21,15 @@ const near = (a, b) => {
   const x = a.match(NUMBER), y = b.match(NUMBER);
   return !!x && !!y && x.length === y.length && a.replace(NUMBER, '#') === b.replace(NUMBER, '#') && x.every((n, i) => Math.abs(n - y[i]) <= 0.01 * Math.max(1, Math.abs(n)));
 };
-// A value that also bobs or springs by itself a little (a floating badge) is compared more loosely.
+// A value that also bobs or springs by itself a little (a floating badge) is compared more loosely: a few pixels or
+// degrees, a little of a share.
+const UNIT = /(?<![a-z])(-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)([a-z%]*)/gi;
+const SLACK = { px: 4, deg: 2, '%': 1 };
 const roughly = (a, b) => {
   if (a === b) return true;
-  const x = a.match(NUMBER), y = b.match(NUMBER);
-  return !!x && !!y && x.length === y.length && a.replace(NUMBER, '#') === b.replace(NUMBER, '#') && x.every((n, i) => Math.abs(n - y[i]) <= Math.max(4, 0.03 * Math.abs(n)));
+  const x = [...a.matchAll(UNIT)], y = [...b.matchAll(UNIT)];
+  return x.length > 0 && x.length === y.length && a.replace(NUMBER, '#') === b.replace(NUMBER, '#')
+    && x.every(([, n, unit], i) => Math.abs(n - y[i][1]) <= Math.max(SLACK[unit.toLowerCase()] ?? 0.02, 0.03 * Math.abs(n)));
 };
 
 export async function captureScenes(page, data, log, wanted = () => true) {
@@ -81,8 +85,15 @@ export async function captureScenes(page, data, log, wanted = () => true) {
       await new Promise(r => setTimeout(r, 40)); await frame();
       const now = look();
       moving = [];
+      // A value that eases towards its place in ever smaller steps is there once the steps are tiny.
+      const tiny = (a = '', b = '') => {
+        const N = /(?<![a-z])-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi, x = a.match(N), y = b.match(N);
+        return !!x && !!y && x.length === y.length && a.replace(N, '#') === b.replace(N, '#') && x.every((n, i) => Math.abs(n - y[i]) <= 0.002 * Math.max(1, Math.abs(n)));
+      };
       for (const id of new Set([...Object.keys(now), ...Object.keys(last)])) {
-        for (const p of new Set([...Object.keys(now[id] || {}), ...Object.keys(last[id] || {})])) if (now[id]?.[p] !== last[id]?.[p] && !restless.includes(id + '|' + p)) moving.push(id + '|' + p);
+        for (const p of new Set([...Object.keys(now[id] || {}), ...Object.keys(last[id] || {})])) {
+          if (now[id]?.[p] !== last[id]?.[p] && !tiny(now[id]?.[p], last[id]?.[p]) && !restless.includes(id + '|' + p)) moving.push(id + '|' + p);
+        }
       }
       for (const key of moving) eased.add(key.split('|')[0]);
       last = now;
@@ -91,7 +102,13 @@ export async function captureScenes(page, data, log, wanted = () => true) {
     const marks = {};
     for (const id of spy) { const e = document.querySelector(`[data-rc-id="${id}"]`); if (e) { const c = getComputedStyle(e); marks[id] = LOOK.map(p => c.getPropertyValue(p)); } }
     const still = new Set(moving.map(key => key.split('|')[0]));
-    return { y: scrollY, values: last, moving, marks, eased: [...eased].filter(id => !still.has(id)) };
+    // Classes the script switched since the last reading (all of them the first time).
+    const known = window.__rcClasses ||= new WeakMap(), classes = {};
+    for (const e of document.querySelectorAll('body [data-rc-id]')) {
+      const c = e.getAttribute('class') || '';
+      if (known.get(e) !== c) { known.set(e, c); classes[e.dataset.rcId] = c; }
+    }
+    return { y: scrollY, values: last, moving, marks, classes, eased: [...eased].filter(id => !still.has(id)) };
   }, { y, owned: [...owned], restless: [...restless], spy: found.spy.map(l => l.id), LOOK });
 
   // First stand still at the top for a moment, to find what moves by itself.
@@ -144,6 +161,46 @@ export async function captureScenes(page, data, log, wanted = () => true) {
       (s ? lists[k] : pageItems).push({ id: Number(id), prop, ...item, steps, ...(smooth && { smooth: true }) });
     }
   }
+  // Parts the script gives a class along a stretch of the page (steps that light up as a line fills, and go dark again
+  // above it). The look each class gives the part and what is inside it is read, and kept as steps like the rest.
+  const ticking = new Set(Object.keys(b.classes)), changes = new Map();
+  stops.forEach((x, i) => { for (const [id, c] of Object.entries(x.classes)) if (!owned.has(id) && !ticking.has(id) && data.nodes[id]) (changes.get(id) || changes.set(id, []).get(id)).push([i, c]); });
+  const spyIds = new Set(found.spy.map(l => String(l.id)));
+  const switched = [...changes].filter(([id, list]) => list.length <= 6 && !spyIds.has(id) && list.some(([i]) => i > 0)).slice(0, 16);
+  const LOOKS = ['opacity', 'transform', 'color', 'background-color', 'border-top-color', 'box-shadow', 'filter', 'visibility'];
+  const done = new Set([...lists.flat(), ...pageItems].map(i => i.id + '|' + i.prop));
+  for (const [id, list] of switched) {
+    const first = { ...a.classes, ...b.classes }[id] ?? '';
+    const at = stops.map((_, i) => { let c = first; for (const [j, v] of list) if (j <= i) c = v; return c; });
+    const kinds = [...new Set(at)];
+    if (kinds.length < 2 || kinds.length > 4) continue;
+    const looks = {};
+    for (const kind of kinds) {
+      looks[kind] = await page.evaluate(async ({ id, y, LOOKS }) => {
+        scrollTo({ top: y, behavior: 'instant' });
+        await new Promise(r => setTimeout(r, 1200));
+        const e = document.querySelector(`[data-rc-id="${id}"]`), o = {};
+        for (const d of [e, ...(e?.querySelectorAll('[data-rc-id]') || [])].slice(0, 30)) {
+          if (!d) continue;
+          const c = getComputedStyle(d); o[d.dataset.rcId] = LOOKS.map(p => c.getPropertyValue(p));
+        }
+        return o;
+      }, { id, y: ys[at.indexOf(kind)], LOOKS });
+    }
+    for (const d of Object.keys(looks[kinds[0]])) LOOKS.forEach((prop, p) => {
+      if (done.has(d + '|' + prop) || !data.nodes[d] || owned.has(d)) return;
+      if (kinds.every(k => looks[k][d]?.[p] === looks[kinds[0]][d][p])) return;
+      const seen = at.map(k => looks[k][d]?.[p] ?? '');
+      const k = inScene[d], s = found.scenes[k];
+      const part = s ? y => (y + s.stick - s.top) / (s.H - s.h) : y => y / found.vh;
+      // The class switches at a point; the part's own transition eases the change, as on the original.
+      const steps = shorten(stops.map((x, i) => [Math.round(part(x.y) * 10000) / 10000, seen[i]]), false);
+      (s ? lists[k] : pageItems).push({ id: Number(d), prop, steps });
+      done.add(d + '|' + prop);
+    });
+  }
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+
   // A menu link that looks one way most of the time and another way along one stretch of the page is marked by the page.
   const marked = [];
   for (const l of found.spy) {

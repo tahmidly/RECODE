@@ -173,6 +173,12 @@ export async function prepare(data, log) {
     if (n.svg) continue;
     if (n.tag === 'div' && ROLE_TAG[n.attrs.role]) n.outTag = ROLE_TAG[n.attrs.role];
     else if (!HTML_TAGS.has(n.tag) && !PICTURED.has(n.tag)) n.outTag = shown(n)[0] === 'inline' ? 'span' : 'div';
+    if (n.tag === 'iframe' && n.embed) {
+      n.leaf = true; n.children = [];
+      n.attrs = { src: n.embed, title: n.attrs.title || 'Embedded player', allow: n.attrs.allow || 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
+        allowfullscreen: '', loading: 'lazy', referrerpolicy: n.attrs.referrerpolicy || 'strict-origin-when-cross-origin', frameborder: '0', width: n.box[0], height: n.box[1] };
+      continue;
+    }
     if (PICTURED.has(n.tag)) {
       const shot = data.snapshots[n.id];
       // A video file is saved and kept as a video, with the picture as its poster.

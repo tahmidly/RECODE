@@ -5,7 +5,7 @@ import { collectPage, collectComputed } from './collect.js';
 import { scrollShots } from './scrollcheck.js';
 import { captureScroll, captureFade, captureReducedMotion } from './scroll.js';
 import { captureScenes } from './scenes.js';
-import { captureHovers, findMouseVars, captureScrub, captureFollowers } from './hover.js';
+import { captureHovers, findMouseVars, captureScrub, captureFollowers, captureToTop } from './hover.js';
 import { captureLoops, captureMotion, watchText } from './loops.js';
 import { remember, relabel, volatile, readWidth, findRanges, mergeWidths } from './widths.js';
 
@@ -285,6 +285,7 @@ async function run(context, url, log, show, want) {
     if (shown.length) data.behaviours.push({ reveal: true, items: shown });
     if (effects()) await captureScrub(page, data).catch(() => {});
     if (effects()) await captureFollowers(page, data, log).catch(() => {});
+    if (effects()) await captureToTop(page, data).catch(() => {});
     if (effects()) await captureHovers(page, data, log, effects).catch(e => effects() && log(`Hover effects skipped: ${e.message.split('\n')[0]}`));
     if (effects() && want('check')) { log('Scrolling the original step by step'); data.scrollShots = await scrollShots(page, null, () => effects() && want('check')).catch(() => []); }
     if (effects()) await captureFade(page, data, pictureOf).catch(() => {});

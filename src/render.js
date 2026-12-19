@@ -4,7 +4,7 @@ import { assignNames } from './names.js';
 const VOID = new Set('area base br col embed hr img input link meta source track wbr'.split(' '));
 const KEEP = new Set(`title lang dir role alt href src srcset media type name value placeholder for width height colspan rowspan target rel action method checked
   selected disabled required readonly min max step rows cols maxlength open hidden start datetime controls multiple label align valign bgcolor border cellpadding
-  cellspacing color face size background nowrap span tabindex poster text link vlink muted playsinline autoplay loop preload`.split(/\s+/));
+  cellspacing color face size background nowrap span tabindex poster text link vlink muted playsinline autoplay loop preload allow allowfullscreen loading referrerpolicy frameborder`.split(/\s+/));
 const ORDER = ['content', 'position', 'inset', 'top', 'right', 'bottom', 'left', 'z-index', 'display', 'flex', 'grid', 'place', 'align', 'justify', 'order', 'gap',
   'row-gap', 'column-gap', 'float', 'clear', 'box-sizing', 'width', 'min-width', 'max-width', 'height', 'min-height', 'max-height', 'aspect-ratio', 'margin', 'padding',
   'overflow', 'object', 'font', 'line-height', 'letter-spacing', 'text', 'white-space', 'color', 'background', 'border', 'outline', 'box-shadow', 'opacity',
@@ -81,7 +81,7 @@ export async function render(model, helper, { debug = false } = {}) {
   }
 
   // ---------- class names ----------
-  const wantsClass = new Set(model.behaviours.flatMap(b => b.scene ? [b.id, b.pin, ...b.items.map(i => i.id)] : b.page || b.spy || b.reveal || b.text ? b.items.map(i => i.id) : b.follow ? [b.id, b.area].filter(id => id !== null) : b.scrub ? [b.id] : [b.id]));
+  const wantsClass = new Set(model.behaviours.flatMap(b => b.scene ? [b.id, b.pin, ...b.items.map(i => i.id)] : b.page || b.spy || b.reveal || b.text || b.toTop ? b.items.map(i => i.id) : b.follow ? [b.id, b.area].filter(id => id !== null) : b.scrub ? [b.id] : [b.id]));
   for (const n of styled) for (const l of Object.values(n.own)) for (const x of l) if (x.up) { let e = n; for (let i = 0; i < x.up; i++) e = nodes[e.parent]; wantsClass.add(e.id); }
   const groups = new Map(); // key + role -> elements that share one class
   const keyScope = new Map();
@@ -273,7 +273,7 @@ ${html(nodes[model.body], '')}
 
 // The scroll behaviour seen on the original page, as a short plain script.
 function writeScript(model) {
-  const parts = [writeScrolling(model), writeMouse(model), writeReveal(model), writeText(model), writeScrub(model), writeFollow(model)].filter(Boolean).map(p => p.trimEnd());
+  const parts = [writeScrolling(model), writeMouse(model), writeReveal(model), writeText(model), writeScrub(model), writeFollow(model), writeToTop(model)].filter(Boolean).map(p => p.trimEnd());
   return parts.length ? parts.join('\n\n') + '\n' : '';
 }
 
@@ -353,6 +353,21 @@ for (const [element, from, line] of comingIn) {
 if (waitingForLine.length) {
   addEventListener('scroll', checkLines, { passive: true });
   requestAnimationFrame(checkLines);
+}
+`;
+}
+
+// Buttons that take the page back to the top.
+function writeToTop({ behaviours, nodes, body }) {
+  const items = behaviours.filter(b => b.toTop).flatMap(b => b.items).filter(i => nodes[i.id]?.cls?.length);
+  if (!items.length) return '';
+  const find = locate(nodes, body);
+  return `// Buttons that take the page back to the top.
+for (const button of [${items.map(i => find(i.id)).join(', ')}]) {
+  button?.addEventListener('click', event => {
+    event.preventDefault();
+    scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
 }
 `;
 }

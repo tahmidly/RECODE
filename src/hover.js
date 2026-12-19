@@ -401,3 +401,40 @@ function tiltOf(frames, rest, axis) {
   if (best.err > 0.7 * base) return none;
   delete best.err; return best;
 }
+
+// Small fixed buttons that take the page back to the top when clicked. The site's script did the scrolling, so the
+// copy is told which ones they are. Links to other pages are never clicked.
+export async function captureToTop(page, data) {
+  const ids = await page.evaluate(async () => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    if (max < innerHeight) return [];
+    scrollTo({ top: Math.round(max / 2), behavior: 'instant' });
+    await new Promise(r => setTimeout(r, 900));
+    const found = [];
+    for (const e of document.querySelectorAll('body [data-rc-id]')) {
+      const c = getComputedStyle(e), r = e.getBoundingClientRect();
+      if (c.position !== 'fixed' || r.width < 16 || r.width > 120 || r.height > 120 || r.top < innerHeight / 2 || c.visibility === 'hidden' || c.display === 'none' || +c.opacity < 0.1) continue;
+      const link = e.closest('a[href]'), href = link?.getAttribute('href') || '';
+      if (link && !/^(#|javascript:)/i.test(href)) continue;
+      if (link && /^#./.test(href) && href !== '#top' && document.getElementById(href.slice(1))) continue; // a plain link to a part of the page works by itself
+      found.push(e);
+    }
+    const out = [];
+    for (const e of found.slice(0, 3)) {
+      scrollTo({ top: Math.round(max / 2), behavior: 'instant' });
+      await new Promise(r => setTimeout(r, 300));
+      const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!hit || !(e.contains(hit) || hit.contains(e))) continue;
+      hit.click();
+      await new Promise(r => setTimeout(r, 1800));
+      if (scrollY < 40) out.push(Number(e.dataset.rcId));
+    }
+    scrollTo({ top: 0, behavior: 'instant' });
+    return out;
+  }).catch(() => []);
+  await page.waitForTimeout(400);
+  const known = new Set(ids.filter(id => data.nodes[id]));
+  // The outermost of nested hits is enough.
+  const top = [...known].filter(id => { for (let p = data.nodes[id].parent; p; p = data.nodes[p]?.parent) if (known.has(p)) return false; return true; });
+  if (top.length) data.behaviours.push({ toTop: true, items: top.map(id => ({ id })) });
+}

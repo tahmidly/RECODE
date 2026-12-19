@@ -462,6 +462,8 @@ export function collectPage() {
     if (tag === 'input' && el.value && el.type !== 'password' && el.type !== 'hidden') attrs.value = el.value;
     if (['iframe', 'canvas', 'video', 'object', 'embed'].includes(tag)) {
       n.leaf = true; const r = el.getBoundingClientRect(); n.box = [Math.round(r.width), Math.round(r.height)];
+      // Players from video and map sites stay real players in the copy.
+      if (tag === 'iframe' && /^https:\/\/(www\.)?(youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com\/video\/|(www\.)?google\.com\/maps\/embed|open\.spotify\.com\/embed\/|w\.soundcloud\.com\/player)/.test(el.src)) n.embed = el.src;
       if (tag === 'video') n.media = { src: el.currentSrc || el.src || el.querySelector('source')?.src || '', loop: el.loop, playing: el.dataset.rcPlaying === '1' };
     }
     if (!n.leaf) for (const c of kids(el)) {
