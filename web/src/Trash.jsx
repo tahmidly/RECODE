@@ -22,7 +22,7 @@ export default function Trash({ onChange }) {
         <ul className={`${box} divide-y divide-line`}>
           {bin.list.map(d => (
             <li key={d.key} className="flex items-center gap-3.5 px-5 py-3.5 text-sm max-sm:flex-wrap">
-              <span className="grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-white/5 text-muted opacity-60">{d.picture ? <img src={`${d.picture.base}report/rebuilt-1440.png?${d.picture.checked}`} alt="" loading="lazy" className="size-full object-cover object-top" /> : <Globe className="size-4" aria-hidden="true" />}</span>
+              <span className="grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-white/5 text-muted opacity-60">{d.picture ? <img src={`${d.picture.base}report/cover.png?${d.picture.checked}`} alt="" loading="lazy" className="size-full object-cover object-top" /> : <Globe className="size-4" aria-hidden="true" />}</span>
               <span className="min-w-0 flex-1"><span translate="no" className="block truncate font-medium">{d.title}</span><span translate="no" className="block truncate text-xs text-muted">{d.url && host(d.url)}</span></span>
               <span className="text-muted max-md:hidden">{day(d.deleted)}</span>
               <span className="flex gap-2">

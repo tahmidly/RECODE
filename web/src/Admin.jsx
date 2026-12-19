@@ -507,7 +507,7 @@ function DesignCard({ d, small }) {
   const inner = (
     <>
       <span className="block aspect-[16/10] overflow-hidden rounded-t-2xl border-b border-line bg-white/5">
-        {d.base ? <img src={`${d.base}report/rebuilt-1440.png`} alt="" loading="lazy" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="size-full object-cover object-top" /> : <span className="grid size-full place-items-center text-sm text-muted">{d.deleted ? 'In the trash' : 'No picture'}</span>}
+        {d.base ? <img src={`${d.base}report/cover.png?${d.checked}`} alt="" loading="lazy" decoding="async" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="size-full object-cover object-top" /> : <span className="grid size-full place-items-center text-sm text-muted">{d.deleted ? 'In the trash' : 'No picture'}</span>}
       </span>
       <span className="block p-4">
         <span className="flex items-start gap-2"><span translate="no" className="min-w-0 flex-1 truncate font-medium">{d.title || host(d.url) || d.name}</span>{d.base && <ExternalLink className="mt-1 size-3.5 shrink-0 text-muted" aria-hidden="true" />}</span>

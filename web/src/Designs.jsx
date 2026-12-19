@@ -37,7 +37,7 @@ function Details({ page, site, byName }) {
 function Name({ picture, title, url, open, onOpen }) {
   return (
     <button onClick={onOpen} aria-expanded={open} className="group flex w-full items-center gap-3.5 text-left">
-      <span className="grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-white/5 text-muted max-sm:hidden">{picture ? <img src={`${picture.base}report/rebuilt-1440.png?${picture.checked}`} alt="" loading="lazy" decoding="async" className="size-full object-cover object-top" /> : <Globe className="size-4" aria-hidden="true" />}</span>
+      <span className="grid h-11 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-white/5 text-muted max-sm:hidden">{picture ? <img src={`${picture.base}report/cover.png?${picture.checked}`} alt="" loading="lazy" decoding="async" className="size-full object-cover object-top" /> : <Globe className="size-4" aria-hidden="true" />}</span>
       <span className="min-w-0"><span className="flex items-center gap-1.5"><span translate="no" className="truncate font-medium group-hover:text-green">{title}</span><ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} aria-hidden="true" /></span><span translate="no" className="mt-0.5 block truncate text-xs text-muted">{host(url)}</span></span>
     </button>
   );

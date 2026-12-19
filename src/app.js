@@ -12,6 +12,7 @@ import { mime } from './pipeline.js';
 import { PAID, FREE, SITE_PAGES } from './plans.js';
 import { pageKey, zipSite } from './site.js';
 import { readOptions, STEPS } from './options.js';
+import { cover } from './cover.js';
 import { createStatic } from './static.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
@@ -288,7 +289,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   const SHOWN_DAYS = 30;
   async function designFacts(d) {
     const r = await fs.readFile(path.join(output, d.name, 'report', 'result.json'), 'utf8').then(JSON.parse, () => null);
-    return { ...d, title: r?.title || '', url: r?.url || '', match: r?.match ?? null, base: r && !d.deleted ? pass(d.name, true) : null };
+    return { ...d, title: r?.title || '', url: r?.url || '', match: r?.match ?? null, checked: r?.checked || '', base: r && !d.deleted ? pass(d.name, true) : null };
   }
   const withOwner = u => ({ ...u, owner: !!auth.owner?.(u) });
   // A visit counts once per visitor per day. The visitor is a keyed hash of the day, the address and the browser,
@@ -481,6 +482,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
         const view = parts[0] === 'view', name = parts[view ? 2 : 1], rel = parts.slice(view ? 3 : 2).join('/') || 'index.html';
         const level = view ? checkPass(parts[1], name) : 'f', dir = level && folder(name);
         const allowed = level === 'f' || /^(report\.html|report\/[\w-]+\.png)$/.test(rel), file = dir && allowed && inside(dir, rel);
+        // Lists show a small cover, made from the full picture the first time it is asked for. Its address carries the build time, so it can be kept.
+        if (file && rel === 'report/cover.png') { try { return await sendFile(res, await cover(path.join(dir, 'report', 'rebuilt-1440.png'), file), { 'cache-control': 'private, max-age=604800' }); } catch { return json(res, 404, { error: 'Not found' }); } }
         // Rebuilt pages run in their own origin, so their script cannot reach this app.
         return file ? await sendFile(res, file, { 'content-security-policy': 'sandbox allow-scripts', 'access-control-allow-origin': 'null', 'referrer-policy': 'no-referrer' }) : json(res, 404, { error: 'Not found' });
       }

@@ -111,7 +111,7 @@ function Recent({ projects, go }) {
       <ul className="grid grid-cols-2 gap-x-3.5 gap-y-6 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-3">
         {projects.slice(0, 4).map((p, i) => (
           <li key={p.name} className={i === 3 ? 'lg:hidden' : undefined}><a href={`/studio#${p.name}`} className="group block">
-            <span className="block aspect-[16/10] overflow-hidden rounded-lg bg-white/5 ring-1 ring-line transition-shadow group-hover:ring-2 group-hover:ring-green"><img src={`${p.base}report/rebuilt-1440.png?${p.checked}`} alt="" loading="lazy" decoding="async" className="size-full object-cover object-top" /></span>
+            <span className="block aspect-[16/10] overflow-hidden rounded-lg bg-white/5 ring-1 ring-line transition-shadow group-hover:ring-2 group-hover:ring-green"><img src={`${p.base}report/cover.png?${p.checked}`} alt="" loading="lazy" decoding="async" className="size-full object-cover object-top" /></span>
             <span translate="no" className="mt-3 block truncate text-sm font-medium">{p.title || p.name}</span><span translate="no" className="block truncate text-sm text-muted">{host(p.url)}</span>
           </a></li>
         ))}
