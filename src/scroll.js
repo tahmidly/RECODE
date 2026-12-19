@@ -5,7 +5,16 @@ import { collectPage } from './collect.js';
 
 const look = page => page.evaluate(() => ({
   y: scrollY, max: document.documentElement.scrollHeight - innerHeight,
-  roots: [...document.querySelectorAll('body *')].filter(e => /sticky|fixed/.test(getComputedStyle(e).position)).map(e => {
+  // Sticky and fixed parts, and menu bars at the top that a script makes fixed only after some scrolling.
+  // The bars are noted at the top and followed from then on, also while they stay in the page flow.
+  roots: [...document.querySelectorAll('body *')].filter(e => {
+    if (/sticky|fixed/.test(getComputedStyle(e).position) || e.hasAttribute('data-rc-bar')) return true;
+    if (scrollY > 0) return false;
+    const r = e.getBoundingClientRect();
+    const bar = r.top < 150 && r.bottom > 0 && r.width >= innerWidth * 0.8 && e.offsetHeight < 200 && !!e.querySelector('a[href]');
+    if (bar) e.setAttribute('data-rc-bar', '');
+    return bar;
+  }).map(e => {
     const c = getComputedStyle(e), r = e.getBoundingClientRect(), m = c.transform.match(/^matrix\(([-\d.e]+)/);
     return {
       id: Number(e.getAttribute('data-rc-id')) || 0, self: `${e.className}|${e.getAttribute('style') || ''}`,

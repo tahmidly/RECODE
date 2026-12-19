@@ -81,17 +81,20 @@ check('a guest cannot pay', (await guest.post('/api/pay/starter')).status === 40
 
 // ---------- Free
 guest.jar.test_user = 'ana'; const ana = guest; let me = await ana.me();
-check('the guest design moves into the new account', me.plan === 'free' && me.used === 1 && me.left === 0);
+check('the guest design moves into the new account', me.plan === 'free' && me.used === 1 && me.left === 4);
 check('signed in, the CSS opens', (await ana.get(`/api/files/${first.name}/css`)).status === 200);
-// Ana also has two designs from the time when the free plan had more
+// Ana also has two designs made for her by hand. Free gives 5 a month, so two more conversions fill it.
 const older = who => { const r = design(`design-${++made}`); store.finish(store.reserve({ id: who, user: {}, admin: true }), r.name); return r; };
-const a2 = older('user_ana'), a3 = older('user_ana'), a4 = await ana.convert();
-check('free stops after 1 design', a4.status === 402 && a4.reason === 'upgrade' && a4.error === 'You have used your free design.');
-const zip = await ana.get(`/api/zip/${a2.name}`); check('free downloads one design', zip.status === 200 && zip.headers.get('content-type') === 'application/zip');
+const a2 = older('user_ana'), a3 = older('user_ana'), a4 = await ana.convert(), a5 = await ana.convert(), a6 = await ana.convert();
+check('free makes 5 designs a month', !!a4.name && !!a5.name && (await ana.me()).left === 0);
+check('free stops after 5 designs in a month', a6.status === 402 && a6.reason === 'upgrade' && a6.error === 'You have used your free designs for this month.');
+const zip = await ana.get(`/api/zip/${a2.name}`); check('free downloads a design', zip.status === 200 && zip.headers.get('content-type') === 'application/zip');
 check('the same design can be downloaded again', (await ana.get(`/api/zip/${a2.name}`)).status === 200);
 { const plain = await ana.get(`/api/zip/${a2.name}?format=html`); check('HTML and CSS is the format asked for by name too', plain.status === 200 && plain.headers.get('content-disposition').includes(`"${a2.name}.zip"`)); }
 check('an unknown download format is refused and counts nothing', (await ana.get(`/api/zip/${a2.name}?format=vue`)).status === 400 && (await ana.get(`/api/zip/${a3.name}?format=vue`)).status === 400);
-check('another design needs a plan', (await ana.get(`/api/zip/${a3.name}`)).status === 402);
+for (const d of [a3, a4, a5, first]) await ana.get(`/api/zip/${d.name}`);
+check('free downloads 5 designs a month', (await ana.me()).downloadsLeft === 0);
+check('a sixth download needs a plan', (await ana.get(`/api/zip/${older('user_ana').name}`)).status === 402);
 const ben = visitor('ben');
 check('other people cannot see or change it', (await ben.get(`/api/files/${a2.name}/html`)).status === 404 && (await ben.put(`/api/files/${a2.name}/css`, 'x')).status === 404 && (await ben.get(`/api/zip/${a2.name}`)).status === 404 && (await (await ben.get('/api/projects')).json()).length === 0);
 broken = true; const bad = await ben.convert(); broken = false; check('a failed conversion costs nothing', bad.failed && (await ben.me()).used === 0);
@@ -141,7 +144,7 @@ const starter = visitor('starter'); await starter.buy('starter'); let pays = (aw
 check('paying again adds 30 days after the current ones', pays.length === 2 && Math.max(...pays.map(p => p.starts)) === Math.min(...pays.map(p => p.ends)));
 await starter.buy('plus'); clock += 1000; check('a bigger plan starts now', (await starter.me()).plan === 'plus' && (await starter.me()).left === 15);
 const replay = Object.keys(bank).at(-1), ends = (await starter.me()).ends; await fetch(`${HOME}/api/pay/callback?paymentID=${replay}&status=success`, { redirect: 'manual' }); check('opening the payment link twice counts once', (await starter.me()).ends === ends);
-const plus = visitor('plus'); clock += 31 * DAY; me = await plus.me(); check('after 30 days the plan ends', me.plan === 'free' && me.left === 0);
+const plus = visitor('plus'); clock += 31 * DAY; me = await plus.me(); check('after 30 days the plan ends, and Free gives this month\'s designs', me.plan === 'free' && me.designs === 5 && me.left === 5 - me.used && !!me.renews);
 const mine = (await (await plus.get('/api/projects')).json())[0].name; check('designs stay, and what was downloaded can be downloaded again', (await plus.get(`/api/files/${mine}/css`)).status === 200 && (await plus.get(`/api/zip/${mine}`)).status === 200);
 
 // ---------- Owner and other sites
@@ -254,7 +257,8 @@ await p.click('button:has-text("ZIP")'); await p.waitForSelector('.menu.wide >> 
 await p.goto(HOME); await p.waitForSelector('.account-badge'); await p.click('.account-badge'); await snap(p, 'landing-badge'); await p.evaluate(() => document.querySelector('#pricing').scrollIntoView({ behavior: 'instant' })); await p.waitForTimeout(600); await p.keyboard.press('Escape'); await snap(p, 'pricing');
 await p.goto(`${HOME}/account`); await p.waitForSelector('text=Recent designs'); await p.waitForTimeout(500); await snap(p, 'account');
 for (const [name, at] of [['Designs', 'designs'], ['Plan', 'plans'], ['Account', 'profile']]) { await p.click(`aside nav a:has-text("${name}")`); await p.waitForTimeout(300); await snap(p, `dash-${at}`); check(`dashboard: ${name} has its own page`, p.url().endsWith(`/account/${at}`) && (await p.textContent('h1')) === name); }
-await p.goBack(); check('dashboard: the back button works', (await p.textContent('h1')) === 'Plan'); await p.goto(`${HOME}/account/payments`); await p.waitForSelector('[aria-label=Plans]'); check('older addresses still work', (await p.textContent('h1')) === 'Plan'); await p.goto(`${HOME}/account/designs`); await p.waitForSelector('[aria-label^="More for"]'); await p.fill('[type=search]', 'zzz'); check('dashboard: search filters the designs', (await p.locator('[aria-label^="More for"]').count()) === 0); await p.fill('[type=search]', ''); await p.waitForTimeout(100); await p.locator('[aria-label^="More for"]').first().click(); await snap(p, 'menu'); await p.click('.menu >> text=Download ZIP'); await p.waitForSelector('dialog[open] >> text=Choose a plan'); await snap(p, 'gate-upgrade');
+await p.goBack(); check('dashboard: the back button works', (await p.textContent('h1')) === 'Plan'); await p.goto(`${HOME}/account/payments`); await p.waitForSelector('[aria-label=Plans]'); check('older addresses still work', (await p.textContent('h1')) === 'Plan'); for (let i = 0; i < 5; i++) store.download({ id: 'user_cara', user: {} }, `used-${i}`); // this month's free downloads are gone
+await p.goto(`${HOME}/account/designs`); await p.waitForSelector('[aria-label^="More for"]'); await p.fill('[type=search]', 'zzz'); check('dashboard: search filters the designs', (await p.locator('[aria-label^="More for"]').count()) === 0); await p.fill('[type=search]', ''); await p.waitForTimeout(100); await p.locator('[aria-label^="More for"]').first().click(); await snap(p, 'menu'); await p.click('.menu >> text=Download ZIP'); await p.waitForSelector('dialog[open] >> text=Choose a plan'); await snap(p, 'gate-upgrade');
 await p.click('text=See plans from'); await p.waitForURL('**/account/plans'); await p.locator('button:has-text("Pay ৳99 with")').click(); await p.waitForURL('**/account?payment=paid'); await p.waitForSelector('text=Your plan is ready'); await p.waitForTimeout(300); await snap(p, 'paid');
 p = await browse('cara'); await p.goto(`${HOME}/account`); await p.click('label:has-text("Whole website")'); await snap(p, 'overview-site'); await p.fill('#site-url', 'example.com'); await p.click('button:has-text("Find pages")'); await p.waitForSelector('dialog[open] >> text=Get Premium'); await snap(p, 'gate-premium');
 await p.click('text=See Premium'); await p.waitForURL('**/account?plan=pro'); await p.waitForSelector('button:has-text("Pay ৳999")'); await snap(p, 'premium'); await p.click('button:has-text("Pay ৳999")'); await p.waitForURL('**/account?payment=paid'); await p.waitForSelector('text=4 pages on example.com'); await snap(p, 'choose'); await p.click('button:has-text("Cancel")'); slow = 2500; await p.click('label:has-text("Whole website")'); await p.fill('#site-url', 'example.com/mid/'); await p.click('button:has-text("Find pages")'); await p.waitForTimeout(600); await p.reload(); await p.waitForSelector('text=4 pages on example.com', { timeout: 8000 }); slow = 0; check('reloading during a search goes on with it', true); await p.click('button:has-text("Cancel")'); await p.click('label:has-text("Whole website")'); await p.fill('#site-url', 'example.com'); await p.click('button:has-text("Find pages")'); await p.waitForSelector('text=4 pages on example.com'); await p.goto(`${HOME}/account/websites`); await p.waitForSelector('text=4 pages on example.com'); check('after paying, the website the visitor wanted goes on', true);

@@ -20,7 +20,7 @@ const SECTIONS = [
 const MOVED = { websites: '', payments: 'plans' }; // addresses of earlier versions
 // id, name, price in taka, designs, downloads, whole websites, who it is for, what it includes (as on the landing page)
 const PLANS = [
-  ['free', 'Free', 0, '1 in total', '1 in total', false, 'To try it out', ['1 design', 'Edit the HTML and CSS', 'Download as ZIP', 'HTML and CSS, or Next.js + Tailwind']],
+  ['free', 'Free', 0, '5 a month', '5 a month', false, 'To try it out', ['5 designs a month', 'Edit the HTML and CSS', 'Download as ZIP', 'HTML and CSS, or Next.js + Tailwind']],
   ['starter', 'Starter', 99, '5', 'All', false, 'For a landing page or two', ['5 designs', 'Edit the HTML and CSS', 'Download all of them', 'HTML and CSS, or Next.js + Tailwind']],
   ['plus', 'Plus', 299, '15', 'All', false, 'For freelancers', ['15 designs', 'Edit the HTML and CSS', 'Download all of them', 'HTML and CSS, or Next.js + Tailwind']],
   ['pro', 'Premium', 999, 'Unlimited', 'All', true, 'For whole websites', ['Unlimited designs', 'Up to 50 pages per website', 'One ZIP with working links', 'HTML and CSS, or Next.js + Tailwind']],
@@ -60,8 +60,9 @@ function Plans({ me, chosen, payments, reload }) {
       {review && <p role="status" className="mb-8 rounded-xl border border-green/40 bg-green/8 px-5 py-4">{`We are checking your payment of ৳${review.amount}, transaction ${review.trx}. ${PLAN_NAME[review.plan]} opens when it is confirmed.`}</p>}
       {me.designs !== null && (
         <div className="mb-10 max-w-md">
-          <p className="text-lg">{`You have used ${me.used} of ${me.designs} designs.`}</p>
+          <p className="text-lg">{me.renews ? `You have used ${me.used} of ${me.designs} designs this month.` : `You have used ${me.used} of ${me.designs} designs.`}</p>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-green" style={{ width: `${Math.min(100, (me.used / me.designs) * 100)}%` }} /></div>
+          {me.renews && <p className="mt-3 text-sm text-muted">{`You get ${me.designs} new designs on ${day(me.renews)}.`}</p>}
           {me.ends && <p className="mt-3 text-sm text-muted">{`${me.planName} ends on ${day(me.ends)}. It does not renew by itself.`}</p>}
         </div>
       )}
@@ -186,7 +187,7 @@ export default function Account() {
   }
   // Without a format it only checks that the design may be downloaded, so the formats can be shown.
   function download(p, format) {
-    if (me.downloadsLeft === 0 && !me.downloaded.includes(p.name)) { setGate({ reason: 'upgrade', text: 'You have used your free download. Pick a plan to download every design.' }); return false; }
+    if (me.downloadsLeft === 0 && !me.downloaded.includes(p.name)) { setGate({ reason: 'upgrade', text: 'You have used your free downloads for this month. Pick a plan to download every design.' }); return false; }
     if (!format) return true;
     setToast('Preparing your download');
     saveZip(zipUrl(p.name, format)).then(() => { setToast(''); getMe(true).then(setMe).catch(() => {}); })

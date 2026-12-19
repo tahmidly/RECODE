@@ -4,7 +4,7 @@ import { kebab } from './names.js';
 
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif',
   'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico', 'font/woff2': 'woff2', 'font/woff': 'woff', 'font/ttf': 'ttf', 'font/otf': 'otf',
-  'application/font-woff2': 'woff2', 'application/font-woff': 'woff' };
+  'application/font-woff2': 'woff2', 'application/font-woff': 'woff', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
 const PICTURED = new Set(['iframe', 'canvas', 'video', 'object', 'embed']);
 const HTML_TAGS = new Set(`html body a abbr address area article aside audio b bdi bdo blockquote br button caption cite code col colgroup data datalist dd del
   details dfn dialog div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main map mark
@@ -66,13 +66,85 @@ export async function prepare(data, log) {
   }
 
   // Scripts often write sizes into style="" per screen. Keep the value seen at each width.
-  const SCRIPTED = /^(width|height|max-width|max-height|min-height|transform|clip-path|left|top|right|bottom)$/;
+  const SCRIPTED = /^(width|height|max-width|max-height|min-height|transform|transform-origin|object-position|clip-path|left|top|right|bottom)$/;
   const inlineOf = (n, w) => Object.fromEntries((data.computed[w]?.[n.id]?.inline || '').split(';').map(d => { const i = d.indexOf(':'); return [d.slice(0, i).trim(), d.slice(i + 1).replace(/!important/, '').trim()]; }).filter(([p, v]) => SCRIPTED.test(p) && v && !v.includes('var(')));
   for (const n of Object.values(nodes)) {
     if (n.svg) continue;
     const wide = inlineOf(n, 1440);
     for (const [w, cond] of [[1920, '@media (min-width: 1680px)'], [768, '@media (max-width: 1023px)'], [390, '@media (max-width: 639px)']]) for (const [p, v] of Object.entries(inlineOf(n, w))) {
       if (v !== wide[p]) ((n.entries[''] ||= {})[p] ||= []).push({ cond, state: '', anc: 0, value: v });
+    }
+  }
+
+  // Sliders write px sizes for the current screen: slides 1440px wide, the track at translate3d(-1440px, 0, 0).
+  // A value that is the same share of a nearby box at every measured width becomes that share in cqw,
+  // so it stays right between the measured widths too.
+  const WS = [390, 768, 1440, 1920].filter(w => data.computed[w]), mid = WS.indexOf(1440);
+  const cmp = (n, w) => data.computed[w]?.[n?.id];
+  const edges = (c, a, b) => ['padding-' + a, 'padding-' + b, `border-${a}-width`, `border-${b}-width`].reduce((s, p) => s + (parseFloat(c.s[p]) || 0), 0);
+  const innerW = c => c.b[2] - edges(c, 'left', 'right'), innerH = c => c.b[3] - edges(c, 'top', 'bottom');
+  const FIRST_PX = { transform: /^translate(?:3d|X)?\(\s*(-?[\d.]+)px/, width: /^(-?[\d.]+)px$/, left: /^(-?[\d.]+)px$/ };
+  const pxAt = (n, w, p) => { const m = inlineOf(n, w)[p]?.match(FIRST_PX[p]); return m ? +m[1] : null; };
+  const only = (n, p, value) => { (n.entries[''] ||= {})[p] = [{ cond: '', state: '', anc: 0, value }, ...(n.entries[''][p] || []).filter(x => x.state)]; };
+  // Containment makes a box ignore its children for its own width: only blocks that fill their parent or have a CSS width.
+  const fills = a => WS.every(w => cmp(a, w)?.s.display === 'block') && (WS.every(w => cmp(nodes[a.parent], w) && Math.abs(cmp(a, w).b[2] - innerW(cmp(nodes[a.parent], w))) < 1.5)
+    || list(a, 'width').some(x => !x.inline && !x.state && !/auto|content/.test(x.value)));
+  if (WS.length > 1 && mid >= 0) for (const n of Object.values(nodes)) {
+    if (n.svg) continue;
+    for (const p of ['width', 'transform', 'left']) {
+      const v = WS.map(w => pxAt(n, w, p)), tpl = inlineOf(n, 1440)[p];
+      if (v.some(x => x == null || x === 0) || v.every(x => x === v[0])) continue;
+      if (p === 'transform' && !WS.every(w => inlineOf(n, w)[p].replace(/-?[\d.]+px/, '#') === tpl.replace(/-?[\d.]+px/, '#'))) continue;
+      for (let a = nodes[n.parent], up = 0; a && a.tag !== 'body' && a.tag !== 'html' && up < 3; a = nodes[a.parent], up++) {
+        if (WS.some(w => inlineOf(a, w).width)) continue;
+        const b = WS.map(w => (cmp(a, w) ? innerW(cmp(a, w)) : 0));
+        if (b.some(x => x <= 0)) break;
+        const r = v[mid] / b[mid];
+        if (!WS.every((_, i) => Math.abs(v[i] - r * b[i]) < 1.5) || !fills(a)) continue;
+        const cq = `${+(r * 100).toFixed(3)}cqw`;
+        only(n, p, p === 'transform' ? tpl.replace(/-?[\d.]+px/, cq) : cq);
+        (a.entries[''] ||= {})['container-type'] = [{ cond: '', state: '', anc: 0, value: 'inline-size' }];
+        break;
+      }
+    }
+  }
+  // Scripts also place a covering video or image in px for the current screen (object-position: -160px 0), and set
+  // transform-origin in px. When one percentage explains the px at every measured width, write the percentage.
+  const TOK = /^-?[\d.]+(px)?$/;
+  const pair = (n, p) => { const t = WS.map(w => (inlineOf(n, w)[p] || '').split(/\s+/)); return t.every(x => x.length >= 2 && TOK.test(x[0]) && TOK.test(x[1])) ? t : null; };
+  // The share k with offset = k * room at every width; k is NaN when there is never room, so any share fits.
+  const share = (offs, rooms) => {
+    const used = rooms.map((e, i) => [e, offs[i]]).filter(([e]) => Math.abs(e) > 1);
+    const k = used.length ? used.reduce((s, [e, o]) => s + e * o, 0) / used.reduce((s, [e]) => s + e * e, 0) : NaN;
+    const err = Math.max(...rooms.map((e, i) => Math.abs(offs[i] - (used.length ? k * e : 0))));
+    return err < 1.5 && (!used.length || (k > -0.01 && k < 1.01)) ? { k, err } : null;
+  };
+  if (WS.length > 1 && mid >= 0) for (const n of Object.values(nodes)) {
+    // A scale or rotation changes the measured box, so the shares would be wrong.
+    if (n.svg || WS.some(w => /scale|rotate|matrix|skew|perspective/.test(inlineOf(n, w).transform || ''))) continue;
+    for (const p of ['object-position', 'transform-origin']) {
+      const t = pair(n, p), cs = WS.map(w => cmp(n, w));
+      if (!t || t.every(x => x.join(' ') === t[0].join(' '))) continue;
+      const off = t.map(x => [parseFloat(x[0]), parseFloat(x[1])]);
+      let fit = null;
+      if (p === 'transform-origin') {
+        const kx = share(off.map(o => o[0]), cs.map(c => c.b[2])), ky = share(off.map(o => o[1]), cs.map(c => c.b[3]));
+        if (kx && ky) fit = [kx.k, ky.k];
+      } else if (cs.every(c => c.s['object-fit'] === 'cover')) {
+        // Under cover the picture is scaled to fill the box, so one axis has no room and the other overflows.
+        // The picture's own proportions are not recorded: try them all and keep the one that fits best.
+        const box = cs.map(c => [innerW(c), innerH(c)]);
+        if (box.some(([w, h]) => w <= 0 || h <= 0)) continue;
+        let best = Infinity;
+        for (let i = 0; i <= 20000; i++) {
+          const A = 0.2 * 25 ** (i / 20000), room = box.map(([w, h]) => (w / h > A ? [0, h - w / A] : [w - h * A, 0]));
+          const kx = share(off.map(o => o[0]), room.map(r => r[0])), ky = share(off.map(o => o[1]), room.map(r => r[1]));
+          if (kx && ky && kx.err + ky.err < best) { best = kx.err + ky.err; fit = [kx.k, ky.k]; }
+        }
+      }
+      if (!fit) continue;
+      const pct = (k, raw) => (Number.isNaN(k) ? raw : `${+(k * 100).toFixed(2)}%`);
+      only(n, p, [pct(fit[0], t[mid][0]), pct(fit[1], t[mid][1]), ...t[mid].slice(2)].join(' '));
     }
   }
 
@@ -103,9 +175,14 @@ export async function prepare(data, log) {
     else if (!HTML_TAGS.has(n.tag) && !PICTURED.has(n.tag)) n.outTag = shown(n)[0] === 'inline' ? 'span' : 'div';
     if (PICTURED.has(n.tag)) {
       const shot = data.snapshots[n.id];
-      n.outTag = shot ? 'img' : 'div';
+      // A video file is saved and kept as a video, with the picture as its poster.
+      const film = n.tag === 'video' && /^https?:/.test(n.media?.src || '') ? await localise(n.media.src, 'media') : '';
+      const video = film.startsWith('asset:');
+      n.outTag = video ? 'video' : shot ? 'img' : 'div';
       n.leaf = true; n.children = [];
-      n.attrs = shot ? { src: 'asset:' + store(shot, `${n.tag}-preview`, 'png', 'images'), alt: n.attrs.title || `${n.tag} preview`, width: n.box[0], height: n.box[1] } : {};
+      const poster = shot && 'asset:' + store(shot, `${n.tag}-preview`, 'png', 'images');
+      n.attrs = video ? { src: film, ...(poster && { poster }), muted: '', playsinline: '', preload: 'auto', ...(n.media.loop && { loop: '' }), ...(n.media.playing && { autoplay: '' }), width: n.box[0], height: n.box[1] }
+        : shot ? { src: poster, alt: n.attrs.title || `${n.tag} preview`, width: n.box[0], height: n.box[1] } : {};
       if (shot) {
         // Scripts size these per screen, so write the size seen at each width.
         const at = w => data.computed[w]?.[n.id]?.b || [0, 0, ...n.box], set = (p, i) => {

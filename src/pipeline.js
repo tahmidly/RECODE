@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { launch, capture, shoot, setWidth, WIDTHS } from './capture.js';
+import { launch, capture, shoot, setWidth, scrollThrough, WIDTHS } from './capture.js';
 import { prepare } from './prepare.js';
 import { render } from './render.js';
 import { tidyStyles, repair } from './refine.js';
@@ -11,7 +11,7 @@ import { leaveOut, readOptions } from './options.js';
 
 // OUTPUT_DIR moves the designs folder, for example to look at a copy of the live data.
 export const OUTPUT = process.env.OUTPUT_DIR ? path.resolve(process.env.OUTPUT_DIR) : path.resolve(import.meta.dirname, '..', 'output');
-const MIME = { js: 'text/javascript', html: 'text/html', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml',
+const MIME = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', js: 'text/javascript', html: 'text/html', css: 'text/css', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml',
   avif: 'image/avif', ico: 'image/x-icon', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' };
 export const mime = f => MIME[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
 
@@ -26,12 +26,16 @@ async function openSite(browser, read) {
     const body = await read(file);
     return body == null ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ body, contentType: mime(file) + (/html|css/.test(mime(file)) ? '; charset=utf-8' : '') });
   });
+  let comesIn;
   const load = async w => {
     // Same order as the original capture: open on desktop, then resize.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(origin, { waitUntil: 'load' });
     await setWidth(page, w);
     await page.evaluate(() => document.fonts.ready.then(() => {}));
+    // Parts that come in when first seen were scrolled into view on the original before its pictures, so here too.
+    comesIn ??= await page.evaluate(async () => { const s = document.querySelector('script[src*="main.js"]'); return !!s && (await (await fetch(s.src)).text()).includes('IntersectionObserver'); }).catch(() => false);
+    if (comesIn) { await scrollThrough(page); await page.waitForTimeout(700); }
   };
   return { page, load, close: () => context.close() };
 }

@@ -78,6 +78,8 @@ export async function repair(site, model, only = WIDTHS) {
     await page.evaluate(() => [...document.querySelectorAll('[data-rc]')].forEach(e => e.setAttribute('data-rc-id', e.getAttribute('data-rc'))));
     states.push(await page.evaluate(collectComputed));
   }
+  const names = (model.behaviours || []).filter(b => b.mouse).flatMap(b => b.vars.map(v => v.name.replace(/[^\w-]/g, '')));
+  const mouseVar = names.length ? new RegExp(`var\\((${names.join('|')})\\b`) : null;
   for (const [i, w] of read.entries()) {
     const now = states[i];
     for (const [id, got] of Object.entries(now)) {
@@ -87,6 +89,8 @@ export async function repair(site, model, only = WIDTHS) {
       for (const p in want.s) {
         if (/^overflow/.test(p) && /^(img|svg)$/.test(n.outTag)) continue;
         if (norm(want.s[p]) === norm(got.s[p]) || /url\(/.test(want.s[p])) continue;
+        // A value that reads a variable the mouse moves (a glow) was only caught at one moment.
+        if (mouseVar && (n.entries['']?.[p] || []).some(x => mouseVar.test(x.value))) continue;
         if (/^(border-.*-color)$/.test(p) && want.s[p.replace('color', 'width')] === '0px') continue;
         if (!only.includes(w)) continue;
         if (Math.abs(parseFloat(want.s[p]) - parseFloat(got.s[p])) < 0.1) continue;

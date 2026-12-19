@@ -162,6 +162,11 @@ window.recodeBangla = {
 
     // ---------- Windows that ask for an account or a plan ----------
     Unlock: 'আনলক', 'Get Premium': 'প্রিমিয়াম নিন', 'Choose a plan': 'প্ল্যান বেছে নিন', 'Sign in to unlock': 'লগইন করুন', 'See Premium': 'প্রিমিয়াম দেখুন', 'See plans from ৳99': '৳৯৯ থেকে প্ল্যান দেখুন',
+    'You have used your free downloads for this month. Pick a plan to download every design.': 'এই মাসের ফ্রি ডাউনলোড শেষ। আরও ডিজাইন ডাউনলোড করতে একটি প্ল্যান নিন।',
+    'Free to start. 5 designs a month, no card needed.': 'ফ্রি অ্যাকাউন্টে প্রতি মাসে ৫টি ডিজাইন করা যায়, কোনো কার্ড লাগে না।',
+    '5 designs a month': 'প্রতি মাসে ৫টি ডিজাইন', '5 a month': 'মাসে ৫টি',
+    '5 free designs every month. No card needed.': 'প্রতি মাসে ৫টি ডিজাইন ফ্রি। কোনো কার্ড লাগবে না।',
+    'A free account lets you download 5 designs a month as ZIP files, with HTML, CSS, images and fonts.': 'ফ্রি অ্যাকাউন্টে প্রতি মাসে ৫টি ডিজাইন ZIP ফাইলে ডাউনলোড করা যায়। HTML, CSS, ছবি ও ফন্ট সবই থাকে।',
     'You have used your free download. Pick a plan to download every design.': 'ফ্রি ডাউনলোড ব্যবহার হয়ে গেছে। আরও ডিজাইন ডাউনলোড করতে একটি প্ল্যান নিন।', 'Downloading a whole website is part of Premium.': 'পুরো ওয়েবসাইট ডাউনলোড করতে প্রিমিয়াম প্ল্যান লাগবে।', 'A free account lets you download one design as a ZIP, with HTML, CSS, images and fonts.': 'ফ্রি অ্যাকাউন্টে একটি ডিজাইন ZIP ফাইলে ডাউনলোড করা যায়। HTML, CSS, ছবি ও ফন্ট সবই থাকে।', 'The stylesheet is ready. A free Google sign-in opens it, and this design stays yours.': 'CSS ফাইল তৈরি আছে। দেখতে গুগল দিয়ে লগইন করুন, ডিজাইনটি আপনার অ্যাকাউন্টে সেভ হয়ে যাবে।',
 
     // ---------- Studio ----------
@@ -169,7 +174,7 @@ window.recodeBangla = {
     'Measuring your version': 'আপনার এডিট করা পেজ যাচাই হচ্ছে', 'Scores updated for your version': 'নতুন Score দেওয়া হয়েছে', 'You have unsaved edits. Open another page and lose them?': 'কিছু পরিবর্তন সেভ করা হয়নি। অন্য পেজ ওপেন করলে সেগুলো মুছে যাবে। তবু ওপেন করবেন?', 'Preview of the HTML. Sign in with Google to edit it and open the CSS.': 'এখানে শুধু HTML দেখা যাচ্ছে। এডিট করতে ও CSS দেখতে গুগল দিয়ে লগইন করুন।',
 
     // ---------- What the builder reports ----------
-    'Opening the page in Chrome': 'Chrome-এ পেজ ওপেন হচ্ছে', 'Scrolling to load images and fonts': 'ছবি ও Font লোড হচ্ছে', 'Reading layout and styles': 'Layout ও Style পড়া হচ্ছে', 'Taking the original screenshot at 1440px': 'মূল পেজের স্ক্রিনশট নেওয়া হচ্ছে', 'Recording what the header does while scrolling': 'Scroll করলে Header কীভাবে বদলায় দেখা হচ্ছে', 'Scrolling the original step by step': 'মূল পেজ Scroll করে দেখা হচ্ছে', 'Cleaning the structure': 'অপ্রয়োজনীয় অংশ বাদ দেওয়া হচ্ছে', 'Saving images and fonts': 'ছবি ও Font সেভ হচ্ছে', 'Writing HTML and CSS': 'HTML ও CSS লেখা হচ্ছে', 'Removing CSS that has no effect': 'অপ্রয়োজনীয় CSS বাদ দেওয়া হচ্ছে', 'Comparing with the original': 'মূল পেজের সঙ্গে মেলানো হচ্ছে', 'No further improvement, keeping the previous version': 'আগের ভার্সনটিই রাখা হচ্ছে', 'Saving files': 'ফাইল সেভ হচ্ছে', 'Comparing while scrolling': 'Scroll করে মেলানো হচ্ছে', 'Comparing your version with the original': 'আপনার এডিট করা পেজ মূল পেজের সঙ্গে মেলানো হচ্ছে', 'Opening the first page': 'প্রথম পেজ ওপেন হচ্ছে', 'Reading the sitemap': 'ওয়েবসাইটের পেজের তালিকা দেখা হচ্ছে',
+    'Opening the page in Chrome': 'Chrome-এ পেজ ওপেন হচ্ছে', 'Scrolling to load images and fonts': 'ছবি ও Font লোড হচ্ছে', 'Reading layout and styles': 'Layout ও Style পড়া হচ্ছে', 'Taking the original screenshot at 1440px': 'মূল পেজের স্ক্রিনশট নেওয়া হচ্ছে', 'Recording what the header does while scrolling': 'Scroll করলে Header কীভাবে বদলায় দেখা হচ্ছে', 'Recording what changes while the page is scrolled': 'Scroll করলে পেজে কী বদলায় দেখা হচ্ছে', 'Recording what changes while the page is scrolled, with its pinned scenes': 'Scroll করলে পেজ আর আটকে থাকা অংশে কী বদলায় দেখা হচ্ছে', 'The site did not answer. Trying again': 'সাইট সাড়া দেয়নি। আবার চেষ্টা করা হচ্ছে', 'The page reloaded itself while it was read. Reading it again': 'পড়ার সময় পেজটি নিজে থেকে রিলোড হয়েছে। আবার পড়া হচ্ছে', 'Scrolling the original step by step': 'মূল পেজ Scroll করে দেখা হচ্ছে', 'Hovering links and buttons to find their effects': 'লিংক ও বাটনে মাউস রেখে Hover effect দেখা হচ্ছে', 'Cleaning the structure': 'অপ্রয়োজনীয় অংশ বাদ দেওয়া হচ্ছে', 'Saving images and fonts': 'ছবি ও Font সেভ হচ্ছে', 'Writing HTML and CSS': 'HTML ও CSS লেখা হচ্ছে', 'Removing CSS that has no effect': 'অপ্রয়োজনীয় CSS বাদ দেওয়া হচ্ছে', 'Comparing with the original': 'মূল পেজের সঙ্গে মেলানো হচ্ছে', 'No further improvement, keeping the previous version': 'আগের ভার্সনটিই রাখা হচ্ছে', 'Saving files': 'ফাইল সেভ হচ্ছে', 'Comparing while scrolling': 'Scroll করে মেলানো হচ্ছে', 'Comparing your version with the original': 'আপনার এডিট করা পেজ মূল পেজের সঙ্গে মেলানো হচ্ছে', 'Opening the first page': 'প্রথম পেজ ওপেন হচ্ছে', 'Reading the sitemap': 'ওয়েবসাইটের পেজের তালিকা দেখা হচ্ছে',
 
     // ---------- Messages when something does not work ----------
     Cancelled: 'বাতিল করা হয়েছে', 'The build stopped unexpectedly. Try again.': 'কোনো কারণে কাজটি বন্ধ হয়ে গেছে। আবার চেষ্টা করুন।', 'This search was replaced by a newer one.': 'নতুন করে খোঁজা শুরু হয়েছে।', 'Lost contact with RECODE. Check your connection and open the build again.': 'RECODE-এর সঙ্গে সংযোগ পাওয়া যাচ্ছে না। ইন্টারনেট সংযোগ দেখে বিল্ডটি আবার খুলুন।', 'Could not load your account': 'অ্যাকাউন্ট লোড করা যায়নি',
@@ -193,6 +198,11 @@ window.recodeBangla = {
     [/^(\w+) ends on (.+)\. It does not renew by itself\.$/, '$1 প্ল্যানের মেয়াদ $2 পর্যন্ত। নিজে থেকে রিনিউ হবে না।'],
     [/^You have used every design in your (\w+) plan\.$/, '$1 প্ল্যানের সব ডিজাইন ব্যবহার হয়ে গেছে।'],
     [/^You have used your free design\.$/, 'ফ্রি ডিজাইনটি ব্যবহার হয়ে গেছে।'],
+    [/^You have used your free designs for this month\.$/, 'এই মাসের ফ্রি ডিজাইন শেষ।'],
+    [/^You have used your free designs for this month\. You get (\d+) new ones on (.+)\.$/, 'এই মাসের ফ্রি ডিজাইন শেষ। $2 তারিখে আবার $1টি পাবেন।'],
+    [/^You have used (\d+) of (\d+) designs this month\.$/, 'এই মাসে $2টির মধ্যে $1টি ডিজাইন ব্যবহার করেছেন।'],
+    [/^You get (\d+) new designs on (.+)\.$/, '$2 তারিখে আবার $1টি নতুন ডিজাইন পাবেন।'],
+    [/^(\d+) of (\d+) designs? left this month$/, 'এই মাসে $2টির মধ্যে $1টি ডিজাইন বাকি আছে'],
     [/^We are checking your payment of ৳(\d+), transaction (\S+)\. (\w+) opens when it is confirmed\.$/, (m, t, d) => `আপনার ৳${d(m[1])} টাকার পেমেন্ট (ট্রানজেকশন আইডি ${m[2]}) যাচাই করা হচ্ছে। নিশ্চিত হলে ${t(m[3])} প্ল্যান চালু হবে।`],
     [/^Pay ৳(\d+) with bKash$/, 'বিকাশে ৳$1 পেমেন্ট করুন'],
     [/^Pay for (\w+)$/, '$1 প্ল্যানের পেমেন্ট'],
@@ -233,7 +243,7 @@ window.recodeBangla = {
     [/^Repair pass (\d+): (\d+) corrections$/, '$2টি পার্থক্য ঠিক করা হয়েছে'],
     [/^Looking for more pages, (\d+) found$/, 'পেজ খোঁজা হচ্ছে, এখন পর্যন্ত $1টি পাওয়া গেছে'],
     [/^Match: (\d.+)$/, (m, t, d) => `মিল: ${m[1].split(', ').map(p => { const [w, s] = p.split('px '); return `${{ 1440: 'Desktop', 1920: 'Wide', 768: 'Tablet', 390: 'Mobile' }[w]} ${d(s)}`; }).join(', ')}`],
-    [/^Scroll behaviour skipped: .*$/, () => 'Scroll effect কপি করা যায়নি'],
+    [/^Scroll behaviour skipped: .*$/, () => 'Scroll effect কপি করা যায়নি'], [/^Scrolling scenes skipped: .*$/, () => 'Scroll করলে বদলানো অংশ কপি করা যায়নি'], [/^Hover effects skipped: .*$/, () => 'Hover effect কপি করা যায়নি'], [/^Kinds of links and buttons with hover effects: (\d+)$/, '$1 ধরনের লিংক ও বাটনে Hover effect পাওয়া গেছে'], [/^Parts that follow the mouse: (\d+)$/, '$1টি অংশ মাউসের সাথে সাথে নড়ে'],
     [/^Could not save: (.+)$/, 'সেভ করা যায়নি: $1'],
     [/^Could not open the page: .*$/, () => 'পেজটি ওপেন করা যায়নি। লিংক ঠিক আছে কি না দেখে নিন।'],
     [/^The site answered with HTTP (\d+)\. .*$/, 'এই পেজ ওপেন করা যাচ্ছে না (HTTP $1)। পেজটি দেখতে লগইন লাগতে পারে অথবা অটোমেটিক ভিজিট বন্ধ থাকতে পারে।'],

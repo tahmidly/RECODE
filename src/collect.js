@@ -192,7 +192,14 @@ export function collectPage() {
   const add = (el, m) => { let a = matches.get(el); if (!a) matches.set(el, a = []); a.push(m); };
   rules.forEach((rule, order) => {
     const lk = layerKey(rule.layer), cond = rule.cond.join(' && ');
-    for (let sel of rule.sels) {
+    // ".link:is(:hover, :focus)" is one rule per state, so each state is found like a plain ":hover".
+    const states = s => {
+      const m = s.match(/:(?:is|matches|where)\(\s*(:[\w-]+(?:\s*,\s*:[\w-]+)*)\s*\)/);
+      if (!m) return [s];
+      const list = m[1].split(/\s*,\s*/);
+      return list.every(t => STATES.test(t)) ? list.flatMap(t => states(s.replace(m[0], t))) : [s];
+    };
+    for (let sel of rule.sels.flatMap(states)) {
       // Tailwind 4 group-hover: ".x:is(:where(.group):hover *)" -> ":where(.group):hover .x"
       sel = sel.replace(/^(.*?):is\(:where\((.+?)\)(:[a-z-]+) \*\)(.*)$/s, ':where($2)$3 $1$4');
       const parts = parseSelector(sel), spec = specificity(parts), last = parts[parts.length - 1];
@@ -219,9 +226,22 @@ export function collectPage() {
       const onAncestor = at >= 0 && at < parts.length - 1;
       if (onAncestor && parts.slice(at + 1).some(p => p.comb === '+' || p.comb === '~')) continue;
       const query = join(parts), prefix = onAncestor ? join(parts.slice(0, at + 1)) : '';
-      const host = /^:host/.test(query);
+      // A rule for the host of a web component (":host", ":host(.big)") applies only when the host matches it.
+      // ":host(.flip) .inner" is about the parts inside, which the shadow root can find itself.
+      const host = /^:host(\((?:[^()]|\([^()]*\))*\))?$/.test(query.trim());
       let found;
-      try { found = host ? (rule.root.host ? [rule.root.host] : []) : rule.root.querySelectorAll(query); } catch { continue; }
+      try {
+        if (!host) found = rule.root.querySelectorAll(query);
+        else {
+          found = [];
+          const h = rule.root.host;
+          if (h) {
+            const stand = rule.root.firstElementChild ? null : rule.root.appendChild(document.createElement('i'));
+            if (rule.root.querySelector(query + ' > *')) found = [h];
+            stand?.remove();
+          }
+        }
+      } catch { continue; }
       for (const el of found) {
         let anc = null;
         if (onAncestor) { anc = el.parentElement?.closest(prefix); if (!anc) continue; }
@@ -239,7 +259,11 @@ export function collectPage() {
   function flat(el) {
     if (flatCache.has(el)) return flatCache.get(el);
     const all = [];
-    for (const m of matches.get(el) || []) m.decls.forEach((d, i) => all.push({ ...m, ...d, i }));
+    // A rule like "background: var(--x); background-clip: text" is reported with empty parts: the shorthand
+    // cannot be written back once one part is set apart. What the element really uses stands in for them.
+    const used = pe => { try { return getComputedStyle(el, pe || null); } catch { return null; } };
+    for (const m of matches.get(el) || []) m.decls.forEach((d, i) => all.push({ ...m, ...d, i,
+      ...(!d.value && !d.prop.startsWith('--') && !m.state && !m.cond && !m.anc && { value: used(m.pe)?.getPropertyValue(d.prop) || '' }) }));
     // A shorthand with var() that a script has touched is reported as empty. The computed value is what is really used.
     if (el.getAttribute('style')) parseDecls(el.style.cssText, document.baseURI).map(d => (d.value || d.prop.startsWith('--') ? d : { ...d, value: getComputedStyle(el).getPropertyValue(d.prop) })).forEach((d, i) =>
       all.push({ ...d, i, layer: [2e9], spec: [1e6, 0, 0], order: 1e9, cond: '', state: '', anc: null, pe: '', simple: '' }));
@@ -278,6 +302,9 @@ export function collectPage() {
     }
     return null;
   }
+  // Variables a script keeps changing as the mouse moves stay as var(), with the value they had as the fallback.
+  // They are marked here and written back as var() once the value has been split into single properties.
+  const live = window.__recodeLive || new Set();
   function resolve(value, el, pe, ctx, seen, depth = 0) {
     const at = value.indexOf('var('); if (at < 0) return value;
     if (depth > 40) return null;
@@ -289,6 +316,11 @@ export function collectPage() {
     let sub = hit ? resolve(hit.value, hit.el, hit.pe, ctx, seen, depth + 1) : null;
     if (sub == null && comma >= 0) sub = resolve(inner.slice(comma + 1).trim(), el, pe, ctx, seen, depth + 1);
     if (sub == null && registered[name]) sub = registered[name];
+    if (live.has(name)) {
+      // Before the mouse comes, the value is the one the var() itself gives.
+      const own = comma >= 0 ? resolve(inner.slice(comma + 1).trim(), el, pe, ctx, seen, depth + 1) : null;
+      return resolve(value.slice(0, at) + `\uE000${name}\uE001${own ?? sub ?? ''}\uE002` + value.slice(i), el, pe, ctx, seen, depth + 1);
+    }
     if (sub == null) return null;
     if (lengths.has(name) && sub.trim() === '0') sub = '0px'; // a bare 0 is not valid inside calc()
     return resolve(value.slice(0, at) + (sub || ' ') + value.slice(i), el, pe, ctx, seen, depth + 1);
@@ -306,6 +338,20 @@ export function collectPage() {
     if (!m) return p;
     const side = SIDE[`${m[2]}-${m[3]}`];
     return m[1] === 'inset' ? side : `${m[1]}-${side}${m[4] || ''}`;
+  }
+  const LIVE = /\uE000(--[\w-]+)\uE001([^\uE002]*)\uE002/g;
+  function expandLive(prop, value) {
+    if (!value.includes('\uE000')) return expand(prop, value);
+    const r = expand(prop, value.replace(LIVE, (m, n, f) => f ? `var(${n}, ${f})` : `var(${n})`));
+    if (r.length && r.every(([, v]) => v)) return r;
+    // A shorthand with var() cannot be split as it is. Each var() is split with a stand-in length and put back after.
+    const stand = [];
+    const marked = value.replace(LIVE, (m, n, f) => { stand.push(f ? `var(${n}, ${f})` : `var(${n})`); return `${91000 + stand.length}px`; });
+    const parts = expand(prop, marked);
+    if (parts.length && parts.every(([, v]) => v) && stand.every((s, k) => parts.some(([, v]) => v.includes(`${91001 + k}px`))))
+      return parts.map(([p, v]) => [p, stand.reduce((t, s, k) => t.split(`${91001 + k}px`).join(s), v)]);
+    // Otherwise it keeps the values it had.
+    return expand(prop, value.replace(LIVE, (m, n, f) => f || 'unset'));
   }
   const expandCache = new Map();
   function expand(prop, value) {
@@ -357,7 +403,7 @@ export function collectPage() {
       if (value === 'revert-layer') return;
       // An undefined variable does not skip the declaration, it resets the property.
       if (value == null || !value.trim()) value = 'unset';
-      for (let [p, v] of expand(d.prop, simplify(value, el))) {
+      for (let [p, v] of expandLive(d.prop, simplify(value, el))) {
         if (v === 'unset') v = INHERITS.test(p) ? 'inherit' : 'initial';
         const list = (out[d.pe] ||= {})[p] ||= [];
         if (!ctx.cond && !ctx.state) list.length = 0;
@@ -388,6 +434,12 @@ export function collectPage() {
 
   // ---------- walk the rendered tree ----------
   const nodes = {}, usedIds = new Set();
+  // A link to this same page, written as "/#about", "/" or with the full address, becomes "#about" or "#",
+  // so it still jumps to that part (or to the top) in the rebuilt copy instead of opening the original site.
+  const here = u => u.origin + u.pathname.replace(/\/+$/, '') + u.search;
+  const inPage = a => { try { return typeof a.href === 'string' && a.hash.length > 1 && here(new URL(a.href)) === here(location) ? a.hash : null; } catch { return null; } };
+  const samePage = a => { try { return typeof a.href === 'string' && here(new URL(a.href)) === here(location) ? (a.hash.length > 1 ? a.hash : '#') : null; } catch { return null; } };
+  document.querySelectorAll('a[href]').forEach(a => { const h = inPage(a); if (h) usedIds.add(decodeURIComponent(h.slice(1))); });
   document.querySelectorAll('a[href^="#"],label[for],use,[aria-labelledby],[aria-controls],[aria-describedby]').forEach(e => {
     for (const a of ['href', 'xlink:href', 'for', 'aria-labelledby', 'aria-controls', 'aria-describedby'])
       (e.getAttribute(a) || '').split(/\s+/).forEach(v => v && usedIds.add(v.replace(/^#/, '')));
@@ -406,10 +458,11 @@ export function collectPage() {
     el.setAttribute('data-rc-id', id);
     const n = nodes[id] = { id, tag, parent, svg, attrs, children: [], classes: (el.getAttribute('class') || '').split(/\s+/).filter(Boolean), el };
     if (tag === 'img') { n.currentSrc = el.currentSrc || el.src; n.naturalWidth = el.naturalWidth; }
-    if (tag === 'a' && el.href && !svg) attrs.href = el.getAttribute('href').startsWith('#') ? el.getAttribute('href') : el.href;
+    if (tag === 'a' && el.href && !svg) attrs.href = el.getAttribute('href').startsWith('#') ? el.getAttribute('href') : samePage(el) || el.href;
     if (tag === 'input' && el.value && el.type !== 'password' && el.type !== 'hidden') attrs.value = el.value;
     if (['iframe', 'canvas', 'video', 'object', 'embed'].includes(tag)) {
       n.leaf = true; const r = el.getBoundingClientRect(); n.box = [Math.round(r.width), Math.round(r.height)];
+      if (tag === 'video') n.media = { src: el.currentSrc || el.src || el.querySelector('source')?.src || '', loop: el.loop, playing: el.dataset.rcPlaying === '1' };
     }
     if (!n.leaf) for (const c of kids(el)) {
       if (c.nodeType === 3) { if (c.data) n.children.push(c.data); }

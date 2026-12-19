@@ -4,7 +4,7 @@ import { assignNames } from './names.js';
 const VOID = new Set('area base br col embed hr img input link meta source track wbr'.split(' '));
 const KEEP = new Set(`title lang dir role alt href src srcset media type name value placeholder for width height colspan rowspan target rel action method checked
   selected disabled required readonly min max step rows cols maxlength open hidden start datetime controls multiple label align valign bgcolor border cellpadding
-  cellspacing color face size background nowrap span tabindex poster text link vlink`.split(/\s+/));
+  cellspacing color face size background nowrap span tabindex poster text link vlink muted playsinline autoplay loop preload`.split(/\s+/));
 const ORDER = ['content', 'position', 'inset', 'top', 'right', 'bottom', 'left', 'z-index', 'display', 'flex', 'grid', 'place', 'align', 'justify', 'order', 'gap',
   'row-gap', 'column-gap', 'float', 'clear', 'box-sizing', 'width', 'min-width', 'max-width', 'height', 'min-height', 'max-height', 'aspect-ratio', 'margin', 'padding',
   'overflow', 'object', 'font', 'line-height', 'letter-spacing', 'text', 'white-space', 'color', 'background', 'border', 'outline', 'box-shadow', 'opacity',
@@ -81,7 +81,7 @@ export async function render(model, helper, { debug = false } = {}) {
   }
 
   // ---------- class names ----------
-  const wantsClass = new Set(model.behaviours.map(b => b.id));
+  const wantsClass = new Set(model.behaviours.flatMap(b => b.scene ? [b.id, b.pin, ...b.items.map(i => i.id)] : b.page || b.spy || b.reveal || b.text ? b.items.map(i => i.id) : b.follow ? [b.id, b.area].filter(id => id !== null) : b.scrub ? [b.id] : [b.id]));
   for (const n of styled) for (const l of Object.values(n.own)) for (const x of l) if (x.up) { let e = n; for (let i = 0; i < x.up; i++) e = nodes[e.parent]; wantsClass.add(e.id); }
   const groups = new Map(); // key + role -> elements that share one class
   const keyScope = new Map();
@@ -123,7 +123,7 @@ export async function render(model, helper, { debug = false } = {}) {
   // ---------- turn styles into CSS blocks ----------
   const width = c => { const m = c.match(/(min|max)-width:\s*([\d.]+)(px|em|rem)/) || c.match(/width\s*(>=|<=|>|<)\s*([\d.]+)(px|em|rem)/); if (!m) return 0;
     const px = m[2] * (m[3] === 'px' ? 1 : 16); return m[1] === 'max' || m[1][0] === '<' ? 1e5 - px : 2e5 + px; };
-  const stateRank = s => (!s ? 0 : s === '.is-scrolled' ? 2 : s === '.is-hidden' ? 3 : 1);
+  const stateRank = s => (!s ? 0 : s === '.is-scrolled' || s === '.is-active' ? 2 : s === '.is-hidden' ? 3 : 1);
   const jobs = [], blocks = [];
   function addBlocks(selector, own, section, owner) {
     const ctx = new Map(), before = [];
@@ -272,9 +272,232 @@ ${html(nodes[model.body], '')}
 }
 
 // The scroll behaviour seen on the original page, as a short plain script.
-function writeScript({ behaviours, nodes }) {
-  const list = behaviours.filter(b => nodes[b.id]?.cls?.length);
-  if (!list.length) return '';
+function writeScript(model) {
+  const parts = [writeScrolling(model), writeMouse(model), writeReveal(model), writeText(model), writeScrub(model), writeFollow(model)].filter(Boolean).map(p => p.trimEnd());
+  return parts.length ? parts.join('\n\n') + '\n' : '';
+}
+
+// Boxes whose glow follows the mouse. The site wrote the mouse position into CSS variables, and so does this.
+function writeMouse({ behaviours, nodes, body }) {
+  const boxes = behaviours.filter(b => b.mouse && nodes[b.id]?.cls?.length);
+  if (!boxes.length) return '';
+  const find = locate(nodes, body);
+  return `// These boxes light up where the mouse is. They tell their parts the mouse position through CSS variables.
+const mouseBoxes = [
+${boxes.map(b => `  [${find(b.id)}, ${JSON.stringify(b.vars.map(v => [v.name, v.axis, v.unit]))}],`).join('\n')}
+].filter(([box]) => box);
+
+for (const [box, vars] of mouseBoxes) {
+  box.addEventListener('pointermove', event => {
+    const r = box.getBoundingClientRect();
+    for (const [name, axis, unit] of vars) {
+      const at = axis === 'x' ? event.clientX - r.left : event.clientY - r.top, size = axis === 'x' ? r.width : r.height;
+      box.style.setProperty(name, unit === '%' ? \`\${at / size * 100}%\` : unit === 'px' ? \`\${at}px\` : String(at / size));
+    }
+  });
+}
+`;
+}
+
+// Parts that slide or fade in the first time they come into view, as on the original.
+function writeReveal({ behaviours, nodes, body }) {
+  const scrolled = new Set(behaviours.filter(b => b.scene || b.page).flatMap(b => b.items.map(i => i.id)));
+  const items = behaviours.filter(b => b.reveal).flatMap(b => b.items).filter(i => nodes[i.id]?.cls?.length && !scrolled.has(i.id));
+  if (!items.length) return '';
+  const find = locate(nodes, body);
+  return `// Parts that slide, fade or light up the first time they are scrolled to. Each starts as it waited on the original.
+// A part with a line comes in when its top reaches that far down the screen (0.5 is the middle), the rest as soon as they show.
+const comingIn = [
+${items.map(i => `  [${find(i.id)}, ${JSON.stringify(i.from)}${i.line !== undefined ? `, ${i.line}` : ''}],`).join('\n')}
+].filter(([element]) => element);
+
+function bringIn(element, from) {
+  // Its own transition if it has one, otherwise a gentle one.
+  element.style.removeProperty('transition');
+  const own = getComputedStyle(element).transitionDuration.split(', ').some(time => parseFloat(time) > 0);
+  if (!own) element.style.transition = 'opacity 0.6s ease-out, transform 0.6s ease-out, filter 0.6s ease-out';
+  for (const property of Object.keys(from)) element.style.removeProperty(property);
+  if (!own) element.addEventListener('transitionend', () => element.style.removeProperty('transition'), { once: true });
+}
+
+// A part that waits pushed out of a box that clips it (a letter under a line) never shows by itself, so its box is watched.
+const waitingIn = new Map();
+const watcher = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    watcher.unobserve(entry.target);
+    for (const [element, from] of waitingIn.get(entry.target)) bringIn(element, from);
+  }
+}, { threshold: 0.1 });
+
+let waitingForLine = [];
+function checkLines() {
+  waitingForLine = waitingForLine.filter(([element, from, line]) => {
+    if (element.getBoundingClientRect().top > line * innerHeight) return true;
+    bringIn(element, from);
+    return false;
+  });
+}
+
+for (const [element, from, line] of comingIn) {
+  element.style.transition = 'none'; // waits as it is, without easing there
+  for (const [property, value] of Object.entries(from)) element.style.setProperty(property, value);
+  if (line === undefined) {
+    const parent = element.parentElement, clip = parent && parent !== document.body && getComputedStyle(parent);
+    const box = clip && /hidden|clip/.test(clip.overflowX + clip.overflowY) ? parent : element;
+    if (!waitingIn.has(box)) { waitingIn.set(box, []); watcher.observe(box); }
+    waitingIn.get(box).push([element, from]);
+  }
+  else waitingForLine.push([element, from, line]);
+}
+if (waitingForLine.length) {
+  addEventListener('scroll', checkLines, { passive: true });
+  requestAnimationFrame(checkLines);
+}
+`;
+}
+
+// Text that changes by itself on the original.
+function writeText({ behaviours, nodes, body }) {
+  const items = behaviours.filter(b => b.text).flatMap(b => b.items).filter(i => nodes[i.id]?.cls?.length);
+  if (!items.length) return '';
+  const find = locate(nodes, body);
+  return `// Text that changes by itself. Each step is [the text, how long it stays in milliseconds].
+const changingTexts = [
+${items.map(i => `  [${find(i.id)}, ${JSON.stringify(i.steps)}],`).join('\n')}
+].filter(([element]) => element);
+
+for (const [element, steps] of changingTexts) {
+  // The text goes in the innermost element that holds it, so its styling stays.
+  let target = element;
+  while (target.children.length === 1 && ![...target.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) target = target.children[0];
+  let i = Math.max(0, steps.findIndex(([text]) => text === element.textContent.replace(/\\s+/g, ' ').trim()));
+  const next = () => { i = (i + 1) % steps.length; target.textContent = steps[i][0]; setTimeout(next, steps[i][1]); };
+  setTimeout(next, steps[i][1]);
+}
+`;
+}
+
+// Videos whose frame follows the mouse.
+function writeScrub({ behaviours, nodes, body }) {
+  const items = behaviours.filter(b => b.scrub && nodes[b.id]?.cls?.length);
+  if (!items.length) return '';
+  const find = locate(nodes, body);
+  return `// Videos whose frame follows the mouse across the window, so the figure in them turns to look along.
+// Each step is [mouse position as a share of the window width, the time in the video in seconds].
+const followingVideos = [
+${items.map(b => `  [${find(b.id)}, ${JSON.stringify(b.steps)}],`).join('\n')}
+].filter(([video]) => video instanceof HTMLVideoElement);
+
+let mouseShare = 0.5;
+addEventListener('pointermove', event => { mouseShare = event.clientX / innerWidth; }, { passive: true });
+
+function timeFor(steps, share) {
+  const next = steps.findIndex(([at]) => at > share);
+  if (next <= 0) return steps[next < 0 ? steps.length - 1 : 0][1];
+  const [a, from] = steps[next - 1], [b, to] = steps[next];
+  return from + (to - from) * (share - a) / (b - a);
+}
+
+for (const [video, steps] of followingVideos) {
+  video.pause();
+  let now = null;
+  const follow = () => {
+    const wanted = timeFor(steps, mouseShare);
+    // Eases there, and waits for the last frame to show before asking for the next.
+    if (video.readyState >= 1 && !video.seeking) {
+      now = now === null ? wanted : now + (wanted - now) * 0.16;
+      if (Math.abs(video.currentTime - now) > 0.01) video.currentTime = now;
+    }
+    requestAnimationFrame(follow);
+  };
+  follow();
+}
+`;
+}
+
+// Parts that follow the mouse over their box, ease after it and tilt while they move.
+function writeFollow({ behaviours, nodes, body }) {
+  const items = behaviours.filter(b => b.follow && nodes[b.id]?.cls?.length && (b.area === null || nodes[b.area]?.cls?.length));
+  if (!items.length) return '';
+  const find = locate(nodes, body);
+  const pair = v => (v ? `[${v.a}, ${v.b}]` : 'null');
+  return `// Parts that follow the mouse over their box. x and y are [a, b]: the part goes to a * the mouse position in the
+// box + b, in px (null: that way it stays where it is). It tilts by tilt degrees for each px/s of speed, at most 12.
+// With the mouse away it drifts between two places in a round of so many seconds, or goes back to where it rests.
+const followers = [
+${items.map(b => `  { element: ${find(b.id)}, box: ${b.area === null ? 'null' : find(b.area)}, x: ${pair(b.x)}, y: ${pair(b.y)}, rest: [${b.tx}, ${b.ty}], turn: ${b.rest}, tilt: ${b.tilt}, tiltEase: ${b.tiltEase}, tiltBySpeed: ${b.tiltBySpeed}, drift: ${b.idle ? `{ axis: '${b.idle.axis}', from: ${b.idle.lo}, to: ${b.idle.hi}, seconds: ${b.idle.period} }` : 'null'} },`).join('\n')}
+].filter(follower => follower.element);
+
+const driftAt = ({ from, to, seconds }, now) => from + (to - from) * (0.5 + 0.5 * Math.sin(now / 1000 / seconds * 2 * Math.PI));
+
+for (const { element, box, x, y, rest, turn: restTurn, tilt, tiltEase, tiltBySpeed, drift } of followers) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) break;
+  let mouse = null, at = [...rest], turn = restTurn, last = performance.now();
+  // A part with no box of its own follows the mouse over the whole window.
+  const over = box || document.documentElement;
+  over.addEventListener('pointermove', event => {
+    const r = box ? box.getBoundingClientRect() : { left: 0, top: 0 };
+    mouse = [event.clientX - r.left, event.clientY - r.top];
+  }, { passive: true });
+  over.addEventListener('pointerleave', () => { mouse = null; });
+  if (drift) at[drift.axis === 'x' ? 0 : 1] = driftAt(drift, last);
+
+  const move = now => {
+    const seconds = Math.min(0.1, (now - last) / 1000), was = [...at];
+    last = now;
+    const to = [...rest];
+    if (mouse) {
+      if (x) to[0] = x[0] * mouse[0] + x[1];
+      if (y) to[1] = y[0] * mouse[1] + y[1];
+    } else if (drift) to[drift.axis === 'x' ? 0 : 1] = driftAt(drift, now);
+    const ease = 1 - 0.88 ** (seconds * 60);
+    at = at.map((value, i) => value + (to[i] - value) * ease);
+    // Tilts while it moves, and settles back when it stops.
+    if (seconds > 0) {
+      const speed = (tiltBySpeed ? Math.hypot(at[0] - was[0], at[1] - was[1]) : x ? at[0] - was[0] : at[1] - was[1]) / seconds;
+      turn += (restTurn + Math.max(-12, Math.min(12, speed * tilt)) - turn) * (1 - (1 - tiltEase) ** (seconds * 60));
+    }
+    element.style.transform = \`translate3d(\${at[0].toFixed(2)}px, \${at[1].toFixed(2)}px, 0) rotate(\${turn.toFixed(2)}deg)\`;
+    requestAnimationFrame(move);
+  };
+  requestAnimationFrame(move);
+}
+`;
+}
+
+// How main.js finds an element: by its classes, and by its place among elements with the same classes.
+function locate(nodes, body) {
+  const order = [];
+  const walk = id => { for (const c of nodes[id]?.children || []) if (typeof c === 'number' && nodes[c]) { order.push(c); walk(c); } };
+  walk(body);
+  return id => {
+    const want = nodes[id].cls, same = order.filter(o => want.every(c => nodes[o].cls?.includes(c))), sel = '.' + want.join('.');
+    return same.length > 1 ? `document.querySelectorAll('${sel}')[${same.indexOf(id)}]` : `document.querySelector('${sel}')`;
+  };
+}
+
+function writeScrolling({ behaviours, nodes, body }) {
+  const list = behaviours.filter(b => !b.scene && !b.page && !b.spy && !b.mouse && !b.reveal && !b.text && !b.scrub && !b.follow && nodes[b.id]?.cls?.length);
+  const pinned = behaviours.filter(b => b.scene && nodes[b.id]?.cls?.length && nodes[b.pin]?.cls?.length)
+    .map(b => ({ ...b, items: b.items.filter(i => nodes[i.id]?.cls?.length) })).filter(b => b.items.length);
+  const whole = behaviours.filter(b => b.page).map(b => ({ ...b, items: b.items.filter(i => nodes[i.id]?.cls?.length) })).filter(b => b.items.length);
+  const spies = behaviours.filter(b => b.spy).map(b => ({ ...b, items: b.items.filter(i => nodes[i.id]?.cls?.length) })).filter(b => b.items.length);
+  const scenes = [...spies.map(b => writeSpy(b, nodes, body)), ...whole.map(b => writeScene(b, nodes, 'page', body)), ...pinned.map((b, i) => writeScene(b, nodes, `scene${pinned.length > 1 ? i + 1 : ''}`, b.id))];
+  const SCENE_HELPERS = [whole.length && PLAY_PAGE, pinned.length && PLAY_SCENE, (whole.length || pinned.length) && VALUE_AT].filter(Boolean).join('\n\n');
+  if (!list.length && !scenes.length) return '';
+  if (!list.length) return `${scenes.map(s => s.query).join('\n\n')}
+
+${SCENE_HELPERS}
+
+function onScroll() {
+${scenes.map(s => s.step).join('\n')}
+}
+
+addEventListener('scroll', onScroll, { passive: true });
+addEventListener('resize', onScroll);
+onScroll();
+`;
   const parts = list.map((b, i) => {
     const name = `element${list.length > 1 ? i + 1 : ''}`, steps = [];
     if (b.scrolled) steps.push(`  // Changes its look after ${b.on}px, and changes back above ${b.off}px.
@@ -289,7 +512,7 @@ function writeScript({ behaviours, nodes }) {
   ${name}.style.opacity = between(${name}Fade, y / Math.max(1, document.documentElement.scrollHeight - innerHeight));`);
     return { query: `const ${name} = document.querySelector('.${nodes[b.id].cls.join('.')}');${b.fade ? `\n// How visible it is along the page: [part of the page that was read, opacity]\nconst ${name}Fade = ${JSON.stringify(b.fade).replace(/,/g, ', ')};` : ''}`, steps: steps.join('\n') };
   });
-  return `${parts.map(p => p.query).join('\n')}
+  return `${parts.map(p => p.query).join('\n')}${scenes.length ? `\n\n${scenes.map(s => s.query).join('\n\n')}\n\n${SCENE_HELPERS}\n` : ''}
 let lastY = scrollY;
 ${list.some(b => b.fade) ? `
 // The value at a point between two steps of a list.
@@ -303,13 +526,111 @@ function onScroll() {
 
 ${parts.map(p => p.steps).join('\n\n')}
 
-  if (Math.abs(y - lastY) > 4) lastY = y;
+  if (Math.abs(y - lastY) > 4) lastY = y;${scenes.length ? `\n\n${scenes.map(s => s.step).join('\n')}` : ''}
 }
 
-addEventListener('scroll', onScroll, { passive: true });
+addEventListener('scroll', onScroll, { passive: true });${scenes.length ? `\naddEventListener('resize', onScroll);` : ''}
 onScroll();
 `;
 }
+
+// One pinned scene, or the whole page: where its parts are, and their values along the way.
+function writeScene(b, nodes, name, root) {
+  const selector = id => '.' + nodes[id].cls.join('.');
+  // Elements inside the scene in page order, to tell apart the ones that share a class.
+  const order = [];
+  const walk = id => { for (const c of nodes[id]?.children || []) if (typeof c === 'number' && nodes[c]) { order.push(c); walk(c); } };
+  walk(root);
+  const where = b.page ? 'document' : name;
+  const find = id => {
+    const want = nodes[id].cls, same = order.filter(o => want.every(c => nodes[o].cls?.includes(c)));
+    return same.length > 1 ? `${where}.querySelectorAll('${selector(id)}')[${same.indexOf(id)}]` : `${where}.querySelector('${selector(id)}')`;
+  };
+  const rows = b.items.map(i => `  { element: ${find(i.id)}, property: '${i.prop}', ${i.value ? `value: ${JSON.stringify(i.value)}, ` : ''}steps: ${JSON.stringify(i.steps).replace(/,/g, ', ')}${i.smooth ? ', smooth: true' : ''} },`);
+  if (b.page) return {
+    query: `// Parts that change while the page is scrolled.
+// Each step is [how many screens the page was scrolled, then the numbers for the # marks].
+const pageParts = [
+${rows.join('\n')}
+].filter(part => part.element);`,
+    step: '  playPage(pageParts);',
+  };
+  return {
+    query: `// A part that stays on screen while its section is scrolled, and changes on the way.
+// Each step is [how far the section was scrolled, from 0 to 1, then the numbers for the # marks].
+const ${name} = document.querySelector('${selector(b.id)}');
+const ${name}Pin = ${name}?.querySelector('${selector(b.pin)}');
+const ${name}Parts = ${name} ? [
+${rows.join('\n')}
+].filter(part => part.element) : [];`,
+    step: `  if (${name}Pin) playScene(${name}, ${name}Pin, ${name}Parts);`,
+  };
+}
+
+// Menu links that are marked while their part of the page is on screen.
+function writeSpy(b, nodes, body) {
+  const order = [];
+  const walk = id => { for (const c of nodes[id]?.children || []) if (typeof c === 'number' && nodes[c]) { order.push(c); walk(c); } };
+  walk(body);
+  const find = id => {
+    const want = nodes[id].cls, same = order.filter(o => want.every(c => nodes[o].cls?.includes(c))), sel = '.' + want.join('.');
+    return same.length > 1 ? `document.querySelectorAll('${sel}')[${same.indexOf(id)}]` : `document.querySelector('${sel}')`;
+  };
+  return {
+    query: `// Menu links, and the stretches of the page (in pixels scrolled) where the original marks each one.
+const menuLinks = [
+${b.items.map(i => `  [${find(i.id)}, ${JSON.stringify(i.ranges || [])}],`).join('\n')}
+].filter(([link]) => link);
+
+function markMenu() {
+  const y = scrollY;
+  for (const [link, stretches] of menuLinks) link.classList.toggle('is-active', stretches.some(([from, to]) => y >= from && y < to));
+}`,
+    step: '  markMenu();',
+  };
+}
+
+const PLAY_PAGE = `function playPage(parts) {
+  const at = scrollY / innerHeight;
+  for (const part of parts) setPart(part, at);
+}`;
+
+const PLAY_SCENE = `// How far a scene has been scrolled: 0 when its pinned part starts to stay, 1 when it leaves.
+function playScene(scene, pin, parts) {
+  const box = scene.getBoundingClientRect(), top = parseFloat(getComputedStyle(pin).top) || 0;
+  const at = (top - box.top) / Math.max(1, box.height - pin.offsetHeight);
+  for (const part of parts) setPart(part, at);
+}`;
+
+const VALUE_AT = `// Shows a part as it is at this point. Parts marked smooth glide there over a few frames, as on the original.
+function setPart(part, at) {
+  if (!part.smooth) return part.element.style.setProperty(part.property, valueAt(part, at));
+  part.target = at;
+  if (part.now === undefined) part.now = at;
+  if (part.gliding) return;
+  part.gliding = true;
+  requestAnimationFrame(function glide() {
+    part.now += (part.target - part.now) * 0.12;
+    if (Math.abs(part.target - part.now) < 0.0005) part.now = part.target;
+    part.element.style.setProperty(part.property, valueAt(part, part.now));
+    if (part.now !== part.target) requestAnimationFrame(glide);
+    else part.gliding = false;
+  });
+}
+
+// The value at a point along the steps. Numbers are blended, other values change at their step.
+function valueAt({ value, steps }, at) {
+  const next = steps.findIndex(([part]) => part > at);
+  if (!value) return String(steps[next < 0 ? steps.length - 1 : Math.max(0, next - 1)][1]);
+  if (next <= 0) return fill(value, steps[next < 0 ? steps.length - 1 : 0].slice(1));
+  const [a, ...from] = steps[next - 1], [b, ...to] = steps[next], k = (at - a) / (b - a);
+  return fill(value, from.map((n, i) => n + (to[i] - n) * k));
+}
+
+function fill(value, numbers) {
+  let i = 0;
+  return value.replace(/#/g, () => Math.round(numbers[i++] * 1000) / 1000);
+}`;
 
 function makeVariables(blocks, tokens) {
   const COLOR = /#[0-9a-f]{3,8}\b|(?:rgba|oklch|oklab|lab|lch|hsla?|color)\((?:[^()]|\([^()]*\))*\)/gi;

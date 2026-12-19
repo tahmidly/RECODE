@@ -14,7 +14,8 @@
     "lint": "node web/node_modules/oxlint/bin/oxlint",
     "test:lang": "node test/lang.mjs",
     "test:tailwind": "node test/tailwind.mjs",
-    "test:nextjs": "node test/nextjs.mjs"
+    "test:nextjs": "node test/nextjs.mjs",
+    "test:scene": "node test/scene.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.4",

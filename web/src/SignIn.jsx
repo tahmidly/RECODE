@@ -62,7 +62,7 @@ export function SignIn() {
               {[['sign-in', 'Sign in'], ['sign-up', 'Register']].map(([id, label]) => <button key={id} type="button" aria-pressed={mode === id} onClick={() => switchTo(id)} className={`h-10 rounded-lg transition-colors ${mode === id ? 'bg-green text-ground' : 'text-muted hover:text-ink'}`}>{label}</button>)}
             </div>
             <h1 className="text-[2rem] leading-tight font-medium tracking-tight">{creating ? 'Create your account' : 'Welcome back'}</h1>
-            <p className="mt-2 text-sm text-muted">{creating ? 'Your first design is free. No card needed.' : 'Sign in to see your designs.'}</p>
+            <p className="mt-2 text-sm text-muted">{creating ? '5 free designs every month. No card needed.' : 'Sign in to see your designs.'}</p>
 
             <form onSubmit={submit} className="mt-8 space-y-3.5" noValidate>
               {creating && <label className="block"><span className="sr-only">Your name</span><input value={form.name} onChange={set('name')} placeholder="Your name" autoComplete="name" required maxLength={80} className={field} /></label>}

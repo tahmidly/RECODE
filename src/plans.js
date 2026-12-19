@@ -1,7 +1,8 @@
 // Every limit and price in one place. Prices are in taka. Paid plans last 30 days and do not renew by themselves.
 // Building needs an account. Visitors only keep designs they made before that rule, and take them along when they sign in.
 export const GUEST = { id: 'guest', name: 'Guest', designs: 0, downloads: 0, css: false };
-export const FREE = { id: 'free', name: 'Free', designs: 1, downloads: 1, css: true };
+// Free gives designs and downloads every calendar month, counted in Dhaka time. Unused ones do not carry over.
+export const FREE = { id: 'free', name: 'Free', designs: 5, downloads: 5, css: true, monthly: true };
 export const PAID = {
   starter: { id: 'starter', name: 'Starter', price: 99, designs: 5, downloads: Infinity, css: true },
   plus: { id: 'plus', name: 'Plus', price: 299, designs: 15, downloads: Infinity, css: true },

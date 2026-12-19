@@ -150,8 +150,8 @@ export default function Studio() {
   }
 
   function chooseFormat(e) {
-    if (project.locked) return setGate({ reason: 'signin', text: 'A free account lets you download one design as a ZIP, with HTML, CSS, images and fonts.' });
-    if (me?.downloadsLeft === 0 && !me.downloaded.includes(project.name)) return setGate({ reason: 'upgrade', text: 'You have used your free download. Pick a plan to download every design.' });
+    if (project.locked) return setGate({ reason: 'signin', text: 'A free account lets you download 5 designs a month as ZIP files, with HTML, CSS, images and fonts.' });
+    if (me?.downloadsLeft === 0 && !me.downloaded.includes(project.name)) return setGate({ reason: 'upgrade', text: 'You have used your free downloads for this month. Pick a plan to download every design.' });
     setFormats(e.currentTarget);
   }
   async function download(format) {

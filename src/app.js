@@ -61,10 +61,19 @@ function readUrl(value) {
   if (!/^https?:$/.test(url.protocol)) throw refuse(400, 'Enter an http or https address.');
   return url;
 }
-async function sendFile(res, file, headers = {}) {
+async function sendFile(res, file, headers = {}, range = '') {
   try {
     const body = await fs.readFile(file), full = file.endsWith('.js') ? 'text/javascript' : mime(file);
-    res.writeHead(200, { 'content-type': /text/.test(full) ? `${full}; charset=utf-8` : full, 'cache-control': 'no-store', ...headers });
+    const head = { 'content-type': /text/.test(full) ? `${full}; charset=utf-8` : full, 'cache-control': 'no-store', 'accept-ranges': 'bytes', ...headers };
+    // A video jumps to a moment by asking for part of the file.
+    const part = range.match(/^bytes=(\d*)-(\d*)$/);
+    if (part && (part[1] || part[2])) {
+      const start = part[1] ? +part[1] : Math.max(0, body.length - +part[2]), end = part[1] && part[2] ? Math.min(+part[2], body.length - 1) : body.length - 1;
+      if (start > end || start >= body.length) { res.writeHead(416, { 'content-range': `bytes */${body.length}` }); return res.end(); }
+      res.writeHead(206, { ...head, 'content-range': `bytes ${start}-${end}/${body.length}`, 'content-length': end - start + 1 });
+      return res.end(body.subarray(start, end + 1));
+    }
+    res.writeHead(200, head);
     res.end(body);
   } catch { json(res, 404, { error: 'Not found' }); }
 }
@@ -266,7 +275,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       job: job && { id: job.id, url: job.url, seconds: job.since ? Math.round((Date.now() - job.since) / 1000) : 0, log: job.log.filter(e => e.type === 'log').map(e => e.text), off: job.off, queue: job.queue, picture: job.picture },
       user: who.user && { name: who.user.name, email: who.user.email, image: who.user.image, password: !!who.user.hasPassword, google: !!who.user.verified },
       plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left),
-      downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, sites: !!a.plan.sites,
+      downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, renews: a.renews, sites: !!a.plan.sites,
       ...(full && who.user ? { payments: store.payments(who.id), payTo: pay ? null : number } : {}),
       ...(who.admin ? { toCheck: store.toCheck() } : {}),
       ...(who.panel ? { panel: true } : {}),
@@ -375,7 +384,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (!local) await checkPublic(target);
       mayBuild(who);
       const place = store.reserve(who);
-      if (!place) throw refuse(402, store.allowance(who).plan === FREE ? 'You have used your free design.' : 'You have used all the designs in your plan for this month.', 'upgrade');
+      if (!place) throw refuse(402, store.allowance(who).plan === FREE ? 'You have used your free designs for this month.' : 'You have used all the designs in your plan for this month.', 'upgrade');
       return json(res, 202, { job: startJob(async (log, show, signal, skipper) => {
         try { const r = await convert(target.href, log, show, signal, options, skipper); store.finish(place, r.name); return describe(who, r); } catch (e) { store.release(place); throw e; }
       }, 'convert', { owner: who.id, url: target.href, options, onCancel: () => store.release(place) }) });
@@ -485,7 +494,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
         // Lists show a small cover, made from the full picture the first time it is asked for. Its address carries the build time, so it can be kept.
         if (file && rel === 'report/cover.png') { try { return await sendFile(res, await cover(path.join(dir, 'report', 'rebuilt-1440.png'), file), { 'cache-control': 'private, max-age=604800' }); } catch { return json(res, 404, { error: 'Not found' }); } }
         // Rebuilt pages run in their own origin, so their script cannot reach this app.
-        return file ? await sendFile(res, file, { 'content-security-policy': 'sandbox allow-scripts', 'access-control-allow-origin': 'null', 'referrer-policy': 'no-referrer' }) : json(res, 404, { error: 'Not found' });
+        return file ? await sendFile(res, file, { 'content-security-policy': 'sandbox allow-scripts', 'access-control-allow-origin': 'null', 'referrer-policy': 'no-referrer' }, req.headers.range || '') : json(res, 404, { error: 'Not found' });
       }
       // Built by web/: the landing page is plain HTML, the other pages are the app.
       const LEGAL = { privacy: 'legal/privacy.html', terms: 'legal/terms.html' };

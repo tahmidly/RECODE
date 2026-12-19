@@ -1,8 +1,12 @@
 import { chromium } from 'playwright-core';
+import { PNG } from 'pngjs';
 import { cleanEnv } from './build.js';
 import { collectPage, collectComputed } from './collect.js';
 import { scrollShots } from './scrollcheck.js';
 import { captureScroll, captureFade, captureReducedMotion } from './scroll.js';
+import { captureScenes } from './scenes.js';
+import { captureHovers, findMouseVars, captureScrub, captureFollowers } from './hover.js';
+import { captureLoops, captureMotion, watchText } from './loops.js';
 import { remember, relabel, volatile, readWidth, findRanges, mergeWidths } from './widths.js';
 
 export const WIDTHS = [1440, 1920, 768, 390];
@@ -35,7 +39,7 @@ export async function shoot(page, width) {
 }
 
 // Scroll through the page so lazy images and reveal effects finish, then go back to the top.
-async function scrollThrough(page) {
+export async function scrollThrough(page) {
   await page.evaluate(async () => {
     const step = innerHeight * 0.7;
     for (let y = 0, i = 0; y < document.documentElement.scrollHeight && i < 60; y += step, i++) {
@@ -77,8 +81,7 @@ async function inlineSprites(page) {
 
 // A picture of one element only. Everything in front of it or behind it is hidden first,
 // otherwise the text on top of a background canvas would end up inside the picture.
-async function pictureOf(page, id) {
-  const target = `[data-rc-id="${id}"]`;
+async function pictureOf(page, id, target = `[data-rc-id="${id}"]`) {
   const alone = await page.addStyleTag({ content: `
     *, *::before, *::after { visibility: hidden !important; transition: none !important; opacity: 1 !important; filter: none !important; backdrop-filter: none !important; mix-blend-mode: normal !important; mask: none !important; }
     html, body { background: none !important; }
@@ -89,12 +92,19 @@ async function pictureOf(page, id) {
 }
 
 // want(part) tells if a part is still wanted. The answer can change while this runs.
-export async function capture(browser, url, log, show = () => {}, want = () => true) {
+// A page that reloads or moves itself while it is read (a late redirect, a reload after a setting) is read again once.
+const MOVED = /Execution context was destroyed|Cannot find context with specified id|frame was detached|navigat/i;
+
+export async function capture(browser, url, log, show = () => {}, want = () => true, tries = 2) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true, serviceWorkers: 'block' });
   try {
     return await run(context, url, log, show, want);
   } catch (e) {
     await context.close();
+    if (tries > 1 && MOVED.test(e.message) && want()) {
+      log('The page reloaded itself while it was read. Reading it again');
+      return capture(browser, url, log, show, want, tries - 1);
+    }
     throw e;
   }
 }
@@ -108,7 +118,17 @@ async function run(context, url, log, show, want) {
   });
 
   log('Opening the page in Chrome');
-  const res = await page.goto(url, { waitUntil: 'load', timeout: 60000 }).catch(e => {
+  // Some sites drop a connection now and then. Up to two more tries save the whole build.
+  const DROPPED = /net::ERR_(TIMED_OUT|CONNECTION_(RESET|CLOSED|TIMED_OUT)|EMPTY_RESPONSE|NETWORK_CHANGED)|chrome-error:/;
+  const open = async (tries = 3) => {
+    try { return await page.goto(url, { waitUntil: 'load', timeout: 60000 }); } catch (e) {
+      if (tries <= 1 || !DROPPED.test(e.message)) throw e;
+      log('The site did not answer. Trying again');
+      await page.goto('about:blank').catch(() => {}); await page.waitForTimeout(1500);
+      return open(tries - 1);
+    }
+  };
+  const res = await open().catch(e => {
     if (/Timeout/.test(e.message) && page.url() !== 'about:blank') return null;
     throw new Error(`Could not open the page: ${e.message.split('\n')[0]}`);
   });
@@ -117,8 +137,48 @@ async function run(context, url, log, show, want) {
 
   log('Scrolling to load images and fonts');
   await page.screenshot({ type: 'jpeg', quality: 70, timeout: 5000 }).then(p => show(p, 'The page as it opens', 1440), () => {});
+  // Parts that wait hidden or moved aside until they come into view. They are noted before scrolling shows them.
+  if (want('effects')) await page.evaluate(async () => {
+    // What moves by itself meanwhile is not waiting.
+    const now = () => new Map([...document.querySelectorAll('body [style]')].map(e => [e, e.getAttribute('style')]));
+    const a = now(); await new Promise(r => setTimeout(r, 300));
+    for (const [e, style] of now()) {
+      if (a.get(e) !== style) continue;
+      const s = e.style, hidden = s.opacity !== '' && parseFloat(s.opacity) < 0.05;
+      // A slider strip moved by whole slides is not waiting to come in.
+      const tx = new DOMMatrix(getComputedStyle(e).transform).m41, pw = e.parentElement?.clientWidth || 0;
+      const strip = pw > 0 && Math.abs(tx) >= pw - 1 && Math.abs(tx / pw - Math.round(tx / pw)) < 0.01;
+      const moved = !strip && (/[1-9]/.test((s.transform.match(/translate[^)]*\)/g) || []).join('')) || /scale\(0(\.0*)?[,)]/.test(s.transform) || /blur\([^)]*[1-9]/.test(s.filter));
+      if (hidden || moved) e.setAttribute('data-rc-pre', JSON.stringify({ opacity: s.opacity, transform: s.transform, filter: s.filter }));
+    }
+  }).catch(() => {});
+  // Parts a script switches on with a class once they are scrolled to (steps that light up one by one). Their look at the
+  // top is kept, and the class changes are watched with the scroll position at which they happen.
+  if (want('effects')) await page.evaluate(() => {
+    const P = ['opacity', 'transform', 'translate', 'scale', 'rotate', 'filter', 'color', 'background-color', 'border-top-color', 'box-shadow', 'visibility'];
+    const base = new Map();
+    for (const e of document.querySelectorAll('body *')) { if (base.size >= 6000) break; const c = getComputedStyle(e); base.set(e, P.map(p => c.getPropertyValue(p))); }
+    const turned = new Map();
+    const watch = new MutationObserver(list => {
+      for (const m of list) { const t = turned.get(m.target) || { y: scrollY, count: 0, was: m.oldValue || '' }; t.count++; turned.set(m.target, t); }
+    });
+    watch.observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
+    window.__rcTurn = { P, base, turned, watch };
+  }).catch(() => {});
+  // A canvas is pictured as it looks when the page opens, before scrolling paints more into it (particles, dust).
+  // One that is empty then stays empty in the copy.
+  const opening = {};
+  const canvases = await page.evaluate(() => [...document.querySelectorAll('body canvas')].slice(0, 8).map((c, k) => { c.dataset.rcCanvas = k; return k; })).catch(() => []);
+  for (const k of canvases) {
+    const shot = await pictureOf(page, 0, `[data-rc-canvas="${k}"]`);
+    let empty = false;
+    try { const png = PNG.sync.read(shot); empty = true; for (let i = 3; i < png.data.length; i += 16) if (png.data[i] > 8) { empty = false; break; } } catch {}
+    if (empty) await page.evaluate(k => document.querySelector(`[data-rc-canvas="${k}"]`)?.setAttribute('data-rc-empty', '1'), k);
+    else if (shot) opening[k] = shot;
+  }
   await scrollThrough(page);
   await page.waitForTimeout(600);
+  await page.evaluate(() => { const T = window.__rcTurn; if (T) T.mark = new Map([...T.turned].map(([e, t]) => [e, t.count])); }).catch(() => {});
   // Wait for an intro or loading screen to leave: it covers the page and usually locks scrolling.
   // A cookie wall looks the same but never leaves, so there is a limit.
   let intro = true; const asked = Date.now();
@@ -133,25 +193,80 @@ async function run(context, url, log, show, want) {
   if (intro) await scrollThrough(page);
   // A header that changed on the way down needs a moment to open up again at the top.
   await page.waitForTimeout(900);
+  // A class that kept changing after the scroll stopped, or went back, was changed by time (a carousel), not by scrolling.
+  await page.evaluate(() => {
+    const T = window.__rcTurn; if (!T) return;
+    T.watch.disconnect();
+    for (const [e, t] of T.turned) {
+      if (!T.mark || T.mark.get(e) !== t.count || t.count > 3 || e.className === t.was || typeof e.className !== 'string') continue;
+      e.setAttribute('data-rc-turn', Math.round(t.y));
+    }
+  }).catch(() => {});
   // Stop carousels and tickers so every screenshot shows the same state.
+  const texts = want('effects') ? await watchText(page) : [];
   await page.evaluate(() => {
     const top = setTimeout(() => {}, 0);
     for (let i = Math.max(0, top - 50000); i <= top; i++) { clearInterval(i); clearTimeout(i); }
-    document.querySelectorAll('video').forEach(v => v.pause());
+    document.querySelectorAll('video').forEach(v => { if (!v.paused) v.dataset.rcPlaying = '1'; v.pause(); });
+    // Sliders go back to their first slide. A slider that pauses while hovered starts its timer again when the mouse
+    // leaves, so repeating timers stay off from here on (single timers still serve resize handlers).
+    const $ = window.jQuery;
+    try { if ($?.fn?.slick) $('.slick-initialized').each((_, e) => { try { $(e).slick('slickPause').slick('slickGoTo', 0, true); } catch {} }); } catch {}
+    try { if ($?.fn?.owlCarousel) $('.owl-carousel').trigger('stop.owl.autoplay').trigger('to.owl.carousel', [0, 0]); } catch {}
+    document.querySelectorAll('.swiper, .swiper-container').forEach(e => { try { const s = e.swiper; if (s) { s.autoplay?.stop(); if (s.params.loop) s.slideToLoop(0, 0); else s.slideTo(0, 0); } } catch {} });
+    document.querySelectorAll('.splide').forEach(e => { try { e.splide?.Components?.Autoplay?.pause(); } catch {} });
+    window.setInterval = () => 0;
   });
   await inlineSprites(page);
   await Promise.all(pending);
   const css = Object.fromEntries([...files].filter(([, f]) => /css/.test(f.type)).map(([u, f]) => [u, f.body.toString('utf8')]));
   await page.evaluate(c => { window.__recodeCss = c; }, css);
 
+  // Glows that follow the mouse keep their variables, so they must be found before the styles are read.
+  const probed = { moved: false };
+  const mouse = want('effects') ? await findMouseVars(page, probed).catch(() => []) : [];
+  // Back to the top, and time for values that ease with the scroll to come back too.
+  if (probed.moved) { await page.mouse.move(3, 3); await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await page.waitForTimeout(1500); }
   log('Reading layout and styles');
   const data = await page.evaluate(collectPage);
+  // The noted parts that are now in place came in when they were first seen.
+  const reveals = await page.evaluate(() => [...document.querySelectorAll('[data-rc-pre][data-rc-id]')].flatMap(e => {
+    const pre = JSON.parse(e.dataset.rcPre), s = e.style, c = getComputedStyle(e), from = {};
+    for (const p of ['opacity', 'transform', 'filter']) if (pre[p] && pre[p] !== s.getPropertyValue(p)) from[p] = pre[p];
+    e.removeAttribute('data-rc-pre');
+    return Object.keys(from).length && parseFloat(c.opacity) > 0.9 && c.visibility !== 'hidden' ? [{ id: Number(e.dataset.rcId), from }] : [];
+  })).catch(() => []);
+  // Parts switched on by a class: their look before, and where in the screen their top was when it happened.
+  const turns = await page.evaluate(() => {
+    const T = window.__rcTurn, out = [], seen = new Set();
+    if (!T) return out;
+    for (const e of document.querySelectorAll('[data-rc-turn]')) {
+      const y = Number(e.dataset.rcTurn); e.removeAttribute('data-rc-turn');
+      if (e.closest('header, nav')) continue;
+      let up = e, stays = false;
+      for (; up && up !== document.body; up = up.parentElement) if (/fixed|sticky/.test(getComputedStyle(up).position)) { stays = true; break; }
+      if (stays) continue;
+      const line = Math.round((e.getBoundingClientRect().top + scrollY - y) / innerHeight * 1000) / 1000;
+      for (const d of [e, ...[...e.querySelectorAll('[data-rc-id]')].slice(0, 40)]) {
+        const was = T.base.get(d);
+        if (!d.dataset.rcId || seen.has(d) || !was) continue;
+        const c = getComputedStyle(d), from = {};
+        T.P.forEach((p, i) => { if (c.getPropertyValue(p) !== was[i]) from[p] = was[i]; });
+        if (Object.keys(from).length) { seen.add(d); out.push({ id: Number(d.dataset.rcId), from, line }); }
+      }
+      if (out.length >= 200) break;
+    }
+    delete window.__rcTurn;
+    return out;
+  }).catch(() => []);
+  const textIds = texts.length ? await page.evaluate(() => [...document.querySelectorAll('[data-rc-text]')].map(e => [Number(e.dataset.rcText), Number(e.dataset.rcId)])) : [];
+  const mouseIds = mouse.length ? await page.evaluate(() => [...document.querySelectorAll('[data-rc-mouse]')].map(e => [Number(e.dataset.rcMouse), Number(e.dataset.rcId)])) : [];
   data.baseIds = Object.keys(data.nodes).map(Number);
   await remember(page); await relabel(page);
   data.shots = {}; data.computed = {}; data.snapshots = {};
   // Canvas, video and embeds cannot be rebuilt as HTML, so keep a picture of them.
   const pictures = async nodes => {
-    for (const n of Object.values(nodes)) if (PICTURED.includes(n.tag) && n.box[0] >= 2 && n.box[1] >= 2 && !data.snapshots[n.id]) data.snapshots[n.id] = await pictureOf(page, n.id);
+    for (const n of Object.values(nodes)) if (PICTURED.includes(n.tag) && n.box[0] >= 2 && n.box[1] >= 2 && !data.snapshots[n.id] && !n.attrs?.['data-rc-empty']) data.snapshots[n.id] = opening[n.attrs?.['data-rc-canvas']] || await pictureOf(page, n.id);
   };
   log('Taking the original screenshot at 1440px');
   data.shots[1440] = await shoot(page, 1440); show(data.shots[1440], 'Original on a desktop', 1440);
@@ -162,8 +277,20 @@ async function run(context, url, log, show, want) {
   const effects = () => want('effects');
   if (effects()) {
     await captureScroll(page, data, log, effects).catch(e => effects() && log(`Scroll behaviour skipped: ${e.message.split('\n')[0]}`));
+    if (effects()) await captureScenes(page, data, log, effects).catch(e => effects() && log(`Scrolling scenes skipped: ${e.message.split('\n')[0]}`));
+    for (const [i, id] of mouseIds) if (data.nodes[id] && mouse[i]?.length) data.behaviours.push({ mouse: true, id, vars: mouse[i] });
+    const changing = textIds.map(([k, id]) => ({ id, steps: texts.find(t => t.k === k)?.steps })).filter(t => data.nodes[t.id] && t.steps);
+    if (changing.length) data.behaviours.push({ text: true, items: changing });
+    const shown = [...reveals, ...turns.filter(t => !reveals.some(r => r.id === t.id))].filter(r => data.nodes[r.id]).slice(0, 300);
+    if (shown.length) data.behaviours.push({ reveal: true, items: shown });
+    if (effects()) await captureScrub(page, data).catch(() => {});
+    if (effects()) await captureFollowers(page, data, log).catch(() => {});
+    if (effects()) await captureHovers(page, data, log, effects).catch(e => effects() && log(`Hover effects skipped: ${e.message.split('\n')[0]}`));
     if (effects() && want('check')) { log('Scrolling the original step by step'); data.scrollShots = await scrollShots(page, null, () => effects() && want('check')).catch(() => []); }
     if (effects()) await captureFade(page, data, pictureOf).catch(() => {});
+    // After the scroll recording, which reads the page again and would take these for changes made by scrolling.
+    if (effects()) await captureLoops(page, data).catch(() => {});
+    if (effects()) await captureMotion(page, data, effects).catch(() => {});
     if (!effects()) { data.behaviours = []; await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await page.waitForTimeout(700); }
   }
 
@@ -188,16 +315,34 @@ async function run(context, url, log, show, want) {
   if (want('motion')) await captureReducedMotion(page, data).catch(() => {});
   await Promise.all(pending);
   data.wasLoaded = u => files.has(u);
-  data.fetchFile = async u => {
+  // Videos are large and some hosts are slow, so they get more time and a second try.
+  data.fetchFile = async (u, tries = /\.(mp4|webm|mov)(\?|$)/i.test(u) ? 3 : 1) => {
     if (files.has(u)) return files.get(u);
+    const video = tries > 1;
     try {
-      const r = await context.request.get(u, { timeout: 15000, headers: { referer: data.url } });
-      if (!r.ok()) return null;
+      const r = await context.request.get(u, { timeout: video ? 60000 : 15000, headers: { referer: data.url } });
+      if (!r.ok()) return tries > 1 ? data.fetchFile(u, tries - 1) : null;
       const f = { body: await r.body(), type: r.headers()['content-type'] || '' };
       files.set(u, f);
       return f;
-    } catch { return null; }
+    } catch { return tries > 1 ? data.fetchFile(u, tries - 1) : null; }
   };
   data.close = () => context.close();
+  unmark(data);
   return data;
+}
+
+// A menu link the original left marked while the page was read (it was scrolled to the end and back to load
+// everything) gets its usual look, and the pictures of the original are told the same, so nothing puts it back.
+function unmark(data) {
+  for (const b of data.behaviours || []) if (b.spy) for (const l of b.items) {
+    const n = data.nodes[l.id]; if (!n) continue;
+    const shot = data.computed[1440]?.[l.id]?.s;
+    if (!shot || !Object.entries(l.on).every(([p, v]) => shot[p] === undefined || shot[p] === v)) continue;
+    for (const [p, v] of Object.entries(l.rest)) {
+      const list = (n.entries[''] ||= {})[p] ||= [];
+      n.entries[''][p] = [{ cond: '', state: '', anc: 0, value: v }, ...list.filter(x => x.state)];
+    }
+    for (const w of Object.keys(data.computed)) { const s = data.computed[w]?.[l.id]?.s; if (s) for (const [p, v] of Object.entries(l.rest)) if (p in s && s[p] === l.on[p]) s[p] = v; }
+  }
 }

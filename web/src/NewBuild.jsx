@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { readAddress } from '@/lib/api';
 import { fill, savedOptions, saveOptions } from '@/lib/options';
 import { knownPerson } from '@/lib/account';
-import { button, Dialog } from './ui.jsx';
+import { button, day, Dialog } from './ui.jsx';
 
 const KINDS = [['page', 'Only this link'], ['site', 'Whole website']];
 const OPTIONS = [
@@ -117,7 +117,7 @@ export default function NewBuild({ me, onSite, onPage, plans }) {
       <Options open={choosing} value={options} onChange={choose} onClose={() => setChoosing(false)} />
       <FastNotice open={notice} onClose={closeNotice} onOff={() => { choose(fill(true)); closeNotice(); }} />
       {error && <p id="site-url-error" role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
-      {full && <p className="mt-3 text-sm text-muted">{`You have used every design in your ${me.planName} plan.`}</p>}
+      {full && <p className="mt-3 text-sm text-muted">{me.renews ? `You have used your free designs for this month. You get ${me.designs} new ones on ${day(me.renews)}.` : `You have used every design in your ${me.planName} plan.`}</p>}
     </form>
   );
 }

@@ -55,12 +55,19 @@ export function openStore(file, now = Date.now) {
   // The plan that counts right now: the most valuable one that is running.
   const running = owner => one(`SELECT * FROM payments WHERE owner = ? AND status = 'paid' AND starts <= ? AND ends > ? ORDER BY amount DESC, starts LIMIT 1`, owner, now(), now());
 
+  // The calendar month in Dhaka (UTC+6, no summer time) that a moment falls in: [start, start of the next month].
+  const DHAKA = 6 * 3600e3;
+  const month = at => { const d = new Date(at + DHAKA); return [Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - DHAKA, Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - DHAKA]; };
+
   function allowance(who) {
     const paid = who.user && !who.admin ? running(who.id) : null;
     const plan = who.admin ? ADMIN : paid ? PAID[paid.plan] : who.user ? FREE : GUEST;
-    const used = one('SELECT count(*) n FROM designs WHERE owner = ? AND created >= ?', who.id, paid ? paid.starts : 0).n;
+    const [since, renews] = plan.monthly ? month(now()) : [paid ? paid.starts : 0, null];
+    const used = one('SELECT count(*) n FROM designs WHERE owner = ? AND created >= ?', who.id, since).n;
+    // A design downloaded once can always be downloaded again. Only new ones count.
     const downloaded = all('SELECT name FROM downloads WHERE owner = ?', who.id).map(d => d.name);
-    return { plan, used, left: Math.max(0, plan.designs - used), downloaded, downloadsLeft: Math.max(0, plan.downloads - downloaded.length), ends: paid?.ends ?? null };
+    const fresh = plan.monthly ? one('SELECT count(*) n FROM downloads WHERE owner = ? AND created >= ?', who.id, since).n : downloaded.length;
+    return { plan, used, left: Math.max(0, plan.designs - used), downloaded, downloadsLeft: Math.max(0, plan.downloads - fresh), ends: paid?.ends ?? null, renews };
   }
 
   const hash = token => createHash('sha256').update(token).digest('base64url');
