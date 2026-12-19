@@ -11,3 +11,6 @@ export const PAID = {
 export const ADMIN = { id: 'admin', name: 'Owner', designs: Infinity, downloads: Infinity, css: true, sites: true };
 export const SITE_PAGES = 50; // most pages in one website
 export const DAYS = 30;
+// Invite a friend: they get `gift` builds when they join, you get `reward` when they finish a first design. Bonus builds never expire.
+// milestones: [activated friends, plan given free for `days`]. After `cap` activated friends the per-friend reward stops, the milestones still count.
+export const REFER = { gift: 3, reward: 3, cap: 50, milestones: [[5, 'plus'], [20, 'pro']], days: 30 };

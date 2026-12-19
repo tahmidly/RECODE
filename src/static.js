@@ -26,11 +26,12 @@ export function createStatic(root) {
     return html.replace(LINK, (all, a, url, b) => (found.get(url) ? `${a}${url}?v=${found.get(url)}${b}` : all));
   }
   // file is already known to be inside root. Answers false when it does not exist.
+  // rewrite: changes the page's text before it is sent, for the invite page's preview tags.
   // boot: what the app needs first, put into the page so it can show at once without asking the server again.
-  return async function send(req, res, file, { version, landing, boot } = {}) {
+  return async function send(req, res, file, { version, landing, boot, rewrite } = {}) {
     let body, tag, keep;
     try {
-      if (file.endsWith('.html')) { body = await page(file); tag = createHash('sha1').update(body).digest('hex').slice(0, 16); keep = landing ? LANDING : ASK; }
+      if (file.endsWith('.html')) { body = await page(file); if (rewrite) body = rewrite(body); tag = createHash('sha1').update(body).digest('hex').slice(0, 16); keep = landing ? LANDING : ASK; }
       // An address with the mark of an older file must not keep the new content for a year.
       else { tag = await markOf(file); keep = HASHED.test(file) || version === tag ? YEAR : HOUR; }
       if (boot) { body = body.replace('</head>', () => `<script>window.__BOOT__=${JSON.stringify(boot).replace(/</g, '\\u003c')}</script></head>`); tag = null; keep = 'no-store'; }

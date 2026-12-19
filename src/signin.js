@@ -3,7 +3,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 
 const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth', TOKEN = 'https://oauth2.googleapis.com/token';
-const SESSION = 'recode_session', TRIP = 'recode_signin', WHO = 'recode_who', DAYS = 60;
+const SESSION = 'recode_session', TRIP = 'recode_signin', WHO = 'recode_who', REF = 'recode_ref', DAYS = 60;
 const random = n => randomBytes(n).toString('base64url');
 const readCookie = (req, name) => new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(req.headers.cookie || '')?.[1];
 // Only addresses on this site, so a link cannot send people elsewhere after signing in.
@@ -66,7 +66,8 @@ export function createSignIn({ clientId, clientSecret, appUrl, adminEmail, store
     if (p.email_verified !== true || !p.email) return fail(res, 'email', admin);
     if (admin && !owners.has(p.email.toLowerCase())) return fail(res, 'denied', true);
     const user = { google: p.sub, email: p.email, name: (p.name || p.email.split('@')[0]).slice(0, 80), image: typeof p.picture === 'string' && p.picture.startsWith('https://') ? p.picture : '' };
-    go(res, safeNext(Buffer.from(next || '', 'base64url').toString('utf8')), [...started(store.signIn(user), user, true), cookie(TRIP, '', 0)]);
+    // recode_ref is the invite link this person came from. It only counts when this sign-in makes a new account, then it is used up.
+    go(res, safeNext(Buffer.from(next || '', 'base64url').toString('utf8')), [...started(store.signIn({ ...user, ref: admin ? null : readCookie(req, REF) }), user, true), cookie(TRIP, '', 0), cookie(REF, '', 0)]);
   }
 
   async function withPassword(req, res, kind) {

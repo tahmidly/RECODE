@@ -155,6 +155,7 @@ export function GateText({ reason, text, next, premium }) {
       {reason === 'upgrade'
         ? <a href={premium ? '/account?plan=pro' : '/account/plans'} className="btn-green flex h-12 items-center justify-center rounded-xl px-5 font-medium">{premium ? 'See Premium' : 'See plans from ৳99'}</a>
         : <GoogleButton next={next} />}
+      {reason === 'upgrade' && !premium && <a href="/account/invite" className="mt-4 block text-sm text-muted hover:text-green">Or invite a friend and get 3 builds free</a>}
     </>
   );
 }

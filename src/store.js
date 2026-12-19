@@ -1,7 +1,7 @@
 // Who owns which design, what was downloaded and what was paid. One SQLite file, no server needed.
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { DAYS, FREE, GUEST, PAID, ADMIN } from './plans.js';
+import { DAYS, FREE, GUEST, PAID, ADMIN, REFER } from './plans.js';
 
 const DAY = 864e5;
 
@@ -41,6 +41,16 @@ export function openStore(file, now = Date.now) {
   add('payments', 'given', 'TEXT');
   // google: 1 when the session started with Google. Only those sessions open the admin panel.
   add('sessions', 'google', 'INTEGER');
+  // Invites. code: the short code in a person's invite link, made the first time it is asked for. referred_by: who invited them.
+  // activated: when they finished their first design, which is when the inviter is rewarded.
+  // credits: bonus builds, one row for each gift or reward. designs.bonus: 1 when a design was built with a bonus build.
+  add('users', 'code', 'TEXT'); add('users', 'referred_by', 'TEXT'); add('users', 'activated', 'INTEGER'); add('designs', 'bonus', 'INTEGER');
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS users_code ON users (code);
+    CREATE INDEX IF NOT EXISTS users_referred ON users (referred_by);
+    CREATE TABLE IF NOT EXISTS credits (owner TEXT NOT NULL, amount INTEGER NOT NULL, reason TEXT NOT NULL, ref TEXT, created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS credits_owner ON credits (owner);
+  `);
   // For the admin report. events: sign-ins and builds that failed or were cancelled.
   // visits: one row per visitor per day. The visitor is a hash that changes every day, never an address or a cookie.
   db.exec(`
@@ -63,11 +73,48 @@ export function openStore(file, now = Date.now) {
     const paid = who.user && !who.admin ? running(who.id) : null;
     const plan = who.admin ? ADMIN : paid ? PAID[paid.plan] : who.user ? FREE : GUEST;
     const [since, renews] = plan.monthly ? month(now()) : [paid ? paid.starts : 0, null];
-    const used = one('SELECT count(*) n FROM designs WHERE owner = ? AND created >= ?', who.id, since).n;
-    // A design downloaded once can always be downloaded again. Only new ones count.
-    const downloaded = all('SELECT name FROM downloads WHERE owner = ?', who.id).map(d => d.name);
-    const fresh = plan.monthly ? one('SELECT count(*) n FROM downloads WHERE owner = ? AND created >= ?', who.id, since).n : downloaded.length;
-    return { plan, used, left: Math.max(0, plan.designs - used), downloaded, downloadsLeft: Math.max(0, plan.downloads - fresh), ends: paid?.ends ?? null, renews };
+    // Designs made with a bonus build do not use the plan's builds.
+    const used = one('SELECT count(*) n FROM designs WHERE owner = ? AND created >= ? AND bonus IS NULL', who.id, since).n;
+    // Bonus builds never expire. Deleted designs still count as spent.
+    const bonus = Math.max(0, one('SELECT coalesce(sum(amount), 0) n FROM credits WHERE owner = ?', who.id).n - one('SELECT count(*) n FROM designs WHERE owner = ? AND bonus = 1', who.id).n);
+    // A design downloaded once can always be downloaded again. Only new ones count. A design built with a bonus build is always free to download.
+    const sent = all('SELECT name FROM downloads WHERE owner = ?', who.id).map(d => d.name);
+    const downloaded = [...sent, ...all('SELECT name FROM designs WHERE owner = ? AND bonus = 1 AND name IS NOT NULL', who.id).map(d => d.name)];
+    const fresh = plan.monthly ? one('SELECT count(*) n FROM downloads WHERE owner = ? AND created >= ?', who.id, since).n : sent.length;
+    return { plan, used, left: Math.max(0, plan.designs - used), bonus, downloaded, downloadsLeft: Math.max(0, plan.downloads - fresh), ends: paid?.ends ?? null, renews };
+  }
+
+  // A plan given for free. A plan the person already has goes on after its last day. Any other plan starts now.
+  function grant(owner, plan, days, by) {
+    const after = one(`SELECT max(ends) e FROM payments WHERE owner = ? AND plan = ? AND status = 'paid' AND ends > ?`, owner, plan.id, now()).e;
+    const starts = after || now();
+    run(`INSERT INTO payments (id, owner, plan, amount, status, created, starts, ends, given) VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?)`, randomUUID(), owner, plan.id, plan.price, now(), starts, starts + days * DAY, by);
+    return { starts, ends: starts + days * DAY };
+  }
+
+  // ---------- Invites ----------
+  // No 0, o, 1, i or l, so a code can be read out loud or typed from a screenshot.
+  const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const makeCode = () => Array.from(randomBytes(7), b => LETTERS[b % LETTERS.length]).join('');
+  function codeOf(id) {
+    const u = one('SELECT code FROM users WHERE id = ?', id);
+    if (!u) return null;
+    if (u.code) return u.code;
+    for (;;) { const code = makeCode(); if (!one('SELECT 1 x FROM users WHERE code = ?', code)) { run('UPDATE users SET code = ? WHERE id = ? AND code IS NULL', code, id); return one('SELECT code FROM users WHERE id = ?', id).code; } }
+  }
+  const firstName = name => String(name || '').trim().split(/\s+/)[0].slice(0, 30);
+  const inviterOf = code => (/^[a-z0-9]{4,12}$/i.test(code || '') ? one('SELECT id, name FROM users WHERE code = ?', code.toLowerCase()) : null) || null;
+  // The first design an invited person finishes pays their inviter. Once only, and it must be inside the same transaction as the design.
+  function activate(owner) {
+    const u = one('SELECT referred_by, activated FROM users WHERE id = ?', owner);
+    if (!u?.referred_by || u.activated) return;
+    run('UPDATE users SET activated = ? WHERE id = ?', now(), owner);
+    const inviter = u.referred_by, active = one('SELECT count(*) n FROM users WHERE referred_by = ? AND activated IS NOT NULL', inviter).n;
+    if (active <= REFER.cap) run(`INSERT INTO credits (owner, amount, reason, ref, created) VALUES (?, ?, 'reward', ?, ?)`, inviter, REFER.reward, owner, now());
+    for (const [at, plan] of REFER.milestones) {
+      if (active < at || one(`SELECT 1 x FROM events WHERE kind = 'milestone' AND who = ? AND detail = ?`, inviter, String(at))) continue;
+      grant(inviter, PAID[plan], REFER.days, 'referral'); event('milestone', inviter, null, String(at));
+    }
   }
 
   const hash = token => createHash('sha256').update(token).digest('base64url');
@@ -75,18 +122,25 @@ export function openStore(file, now = Date.now) {
   const SESSION = 60 * 864e5; // 60 days, renewed while it is used
 
   return {
-    allowance, event,
+    allowance, event, inviterOf: code => { const i = inviterOf(code); return i ? { id: i.id, name: firstName(i.name) } : null; }, codeOf,
     visit: (day, visitor) => run('INSERT INTO visits (day, visitor, first) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET views = views + 1', day, visitor, now()),
 
     // ---------- Sign-in ----------
     // The same Google account always gets the same id. The first sign-in of an older account finds it by its email.
     // An account made with a password for this email was never confirmed. Google confirms it now, and its password stops working,
     // so nobody can take an address that is not theirs and wait for its owner.
-    signIn: ({ google, email, name, image }) => together(() => {
+    signIn: ({ google, email, name, image, ref }) => together(() => {
       const found = one('SELECT id, verified FROM users WHERE google = ?', google) || one('SELECT id, verified FROM users WHERE google IS NULL AND email = ? COLLATE NOCASE ORDER BY created LIMIT 1', email);
       if (found) { run(`UPDATE users SET google = ?, email = ?, name = ?, image = ?, verified = 1${found.verified ? '' : ', password = NULL'} WHERE id = ?`, google, email, name, image, found.id); return found.id; }
       const id = `u_${randomUUID()}`;
       run('INSERT INTO users (id, google, email, name, image, created) VALUES (?, ?, ?, ?, ?, ?)', id, google, email, name, image, now());
+      // Only a brand-new account counts for an invite, and never your own.
+      const inviter = inviterOf(ref);
+      if (inviter && inviter.id !== id) {
+        run('UPDATE users SET referred_by = ? WHERE id = ?', inviter.id, id);
+        run(`INSERT INTO credits (owner, amount, reason, ref, created) VALUES (?, ?, 'gift', ?, ?)`, id, REFER.gift, inviter.id, now());
+        event('referral', inviter.id, null, id);
+      }
       return id;
     }),
     // With an email and a password. Answers null when the email already has an account.
@@ -113,13 +167,26 @@ export function openStore(file, now = Date.now) {
     busy: owner => !!one('SELECT 1 x FROM designs WHERE owner = ? AND name IS NULL', owner),
 
     // A place is taken before the work starts, so two quick clicks cannot use one place twice.
+    // The plan's own builds go first. A bonus build is used only when they are gone.
     reserve: who => together(() => {
-      if (allowance(who).left < 1) return null;
+      const a = allowance(who), usesBonus = a.left < 1;
+      if (usesBonus && a.bonus < 1) return null;
       const id = randomUUID();
-      run('INSERT INTO designs (id, owner, created) VALUES (?, ?, ?)', id, who.id, now());
+      run('INSERT INTO designs (id, owner, created, bonus) VALUES (?, ?, ?, ?)', id, who.id, now(), usesBonus ? 1 : null);
       return id;
     }),
-    finish: (id, name) => run('UPDATE designs SET name = ? WHERE id = ?', name, id),
+    finish: (id, name) => together(() => {
+      run('UPDATE designs SET name = ? WHERE id = ?', name, id);
+      const d = one('SELECT owner FROM designs WHERE id = ?', id); if (d) activate(d.owner);
+    }),
+    // What an invite page shows. Null when the person has no account of their own (guests).
+    invite: id => {
+      const code = codeOf(id); if (!code) return null;
+      const friends = one('SELECT count(*) n FROM users WHERE referred_by = ?', id).n, active = one('SELECT count(*) n FROM users WHERE referred_by = ? AND activated IS NOT NULL', id).n;
+      const step = REFER.milestones.find(([at]) => at > active), from = one('SELECT i.name FROM users u JOIN users i ON i.id = u.referred_by WHERE u.id = ?', id);
+      return { code, friends, active, earned: one(`SELECT coalesce(sum(amount), 0) n FROM credits WHERE owner = ? AND reason = 'reward'`, id).n,
+        next: step ? { at: step[0], plan: step[1], planName: PAID[step[1]].name } : null, from: from ? firstName(from.name) : null };
+    },
     release: id => run('DELETE FROM designs WHERE id = ? AND name IS NULL', id),
 
     // Downloading the same design again is always fine.
@@ -149,6 +216,7 @@ export function openStore(file, now = Date.now) {
     beginPage: (site, place) => run(`UPDATE site_pages SET status = 'building' WHERE site = ? AND place = ? AND status = 'waiting'`, site, place).changes > 0,
     pageDone: (site, place, owner, name) => together(() => {
       run('INSERT INTO designs (id, owner, name, created) VALUES (?, ?, ?, ?)', randomUUID(), owner, name, now());
+      activate(owner);
       run(`UPDATE site_pages SET status = 'done', name = ?, error = NULL WHERE site = ? AND place = ?`, name, site, place);
     }),
     pageFailed: (site, place, error) => { run(`UPDATE site_pages SET status = 'failed', error = ? WHERE site = ? AND place = ?`, error, site, place); const p = one('SELECT s.owner, p.url FROM site_pages p JOIN sites s ON s.id = p.site WHERE p.site = ? AND p.place = ?', site, place); if (p) event('failed', p.owner, p.url, error); },
@@ -227,6 +295,7 @@ export function openStore(file, now = Date.now) {
           incomeMonth: one(`SELECT coalesce(sum(amount), 0) n FROM payments WHERE status = 'paid' AND given IS NULL AND created >= ?`, month).n,
           toCheck: one(`SELECT count(*) n FROM payments WHERE status = 'review'`).n,
           sites: one('SELECT count(*) n FROM sites WHERE deleted IS NULL').n,
+          referrals: one('SELECT count(*) n FROM users WHERE referred_by IS NOT NULL').n, referralsWeek: one('SELECT count(*) n FROM users WHERE referred_by IS NOT NULL AND created >= ?', week).n,
           designTimes: all(`SELECT created FROM designs WHERE ${live} AND deleted IS NULL AND created >= ?`, since).map(d => d.created),
           userTimes: all('SELECT created FROM users WHERE created >= ?', since).map(u => u.created),
         };
@@ -280,12 +349,7 @@ export function openStore(file, now = Date.now) {
         };
       },
       // A plan the person already has goes on after its last day. Any other plan starts now.
-      give: (owner, plan, days, by) => together(() => {
-        const after = one(`SELECT max(ends) e FROM payments WHERE owner = ? AND plan = ? AND status = 'paid' AND ends > ?`, owner, plan.id, now()).e;
-        const starts = after || now();
-        run(`INSERT INTO payments (id, owner, plan, amount, status, created, starts, ends, given) VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?)`, randomUUID(), owner, plan.id, plan.price, now(), starts, starts + days * DAY, by);
-        return { starts, ends: starts + days * DAY };
-      }),
+      give: (owner, plan, days, by) => together(() => grant(owner, plan, days, by)),
       // Ends every plan of a person today, also ones that were still to come. Their payments stay in the list.
       end: owner => run(`UPDATE payments SET ends = ?, starts = min(starts, ?) WHERE owner = ? AND status = 'paid' AND ends > ?`, now(), now(), owner, now()).changes,
     },

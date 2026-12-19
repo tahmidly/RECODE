@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, CreditCard, LayoutGrid, LoaderCircle, LogOut, Plus, Receipt, Shield, User } from 'lucide-react';
+import { Check, CreditCard, Gift, LayoutGrid, LoaderCircle, LogOut, Plus, Receipt, Shield, User } from 'lucide-react';
 import { api, getProjects, saveZip } from '@/lib/api';
 import { fromPage, getConfig, getMe, leftText, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
@@ -10,12 +10,14 @@ import { AccountMenu, Avatar, button, day, Gate, Waiting, zipUrl } from './ui.js
 import Build from './Build.jsx';
 import { PayWindow, Sales } from './Pay.jsx';
 import Designs, { worthShowing } from './Designs.jsx';
+import Invite from './Invite.jsx';
 
 // The dashboard. Each section has its own address: /account, /account/designs, /account/plans and so on.
 const SECTIONS = [
   ['', 'Build', Plus],
   ['designs', 'Designs', LayoutGrid],
   ['plans', 'Plan', CreditCard],
+  ['invite', 'Invite', Gift],
   ['sales', 'Payments', Receipt], // only the owner
   ['profile', 'Account', User],
 ];
@@ -64,6 +66,7 @@ function Plans({ me, chosen, payments, reload }) {
         <div className="mb-10 max-w-md">
           <p className="text-lg">{me.renews ? `You have used ${me.used} of ${me.designs} designs this month.` : `You have used ${me.used} of ${me.designs} designs.`}</p>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-green" style={{ width: `${Math.min(100, (me.used / me.designs) * 100)}%` }} /></div>
+          {me.bonus > 0 && <p className="mt-3 text-sm text-green">{me.bonus === 1 ? '+ 1 bonus build' : `+ ${me.bonus} bonus builds`}</p>}
           {me.renews && <p className="mt-3 text-sm text-muted">{`You get ${me.designs} new designs on ${day(me.renews)}.`}</p>}
           {me.ends && <p className="mt-3 text-sm text-muted">{`${me.planName} ends on ${day(me.ends)}. It does not renew by itself.`}</p>}
         </div>
@@ -148,7 +151,7 @@ function Profile({ me, local, go }) {
   );
 }
 
-const HEAD = { '': 'New build', designs: 'Designs', plans: 'Plan', sales: 'Payments', profile: 'Account' };
+const HEAD = { '': 'New build', designs: 'Designs', plans: 'Plan', invite: 'Invite', sales: 'Payments', profile: 'Account' };
 
 export default function Account() {
   const [query] = useState(() => new URLSearchParams(location.search)), chosen = query.get('plan'), payment = PAYMENT[query.get('payment')];
@@ -209,7 +212,7 @@ export default function Account() {
         <nav aria-label="Dashboard" className="mt-5 space-y-1">
           {sections.map(([id, name, Icon]) => (
             <Go key={id} to={id} go={go} aria-current={place === id ? 'page' : undefined} className={cn('flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors', place === id ? 'bg-green/12 text-green' : 'text-muted hover:bg-white/5 hover:text-ink')}>
-              <Icon className="size-4.5" aria-hidden="true" />{name}{id === 'designs' && total > 0 && <span className="ml-auto text-xs tabular-nums">{total}</span>}{id === 'sales' && me?.toCheck > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-green px-1.5 text-xs text-night tabular-nums">{me.toCheck}</span>}{id === '' && building && <LoaderCircle className="ml-auto size-4 animate-spin text-green" aria-label="Building" />}
+              <Icon className="size-4.5" aria-hidden="true" />{name}{id === 'invite' && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-green px-1.5 text-xs text-night">{`+${me?.invite?.reward ?? 3}`}</span>}{id === 'designs' && total > 0 && <span className="ml-auto text-xs tabular-nums">{total}</span>}{id === 'sales' && me?.toCheck > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-green px-1.5 text-xs text-night tabular-nums">{me.toCheck}</span>}{id === '' && building && <LoaderCircle className="ml-auto size-4 animate-spin text-green" aria-label="Building" />}
             </Go>
           ))}
         </nav>
@@ -240,6 +243,7 @@ export default function Account() {
                 {place === '' && <Build me={me} sites={sites} projects={projects} reload={reload} download={download} downloadSite={downloadSite} setGate={setGate} go={go} />}
                 {place === 'designs' && <Designs me={me} projects={projects} sites={shown} reload={reload} setGate={setGate} download={download} downloadSite={downloadSite} go={go} />}
                 {place === 'plans' && <Plans me={me} chosen={PLAN_NAME[chosen] ? chosen : null} payments={config.payments} reload={reload} />}
+                {place === 'invite' && <Invite me={me} />}
                 {place === 'sales' && owner && <Sales names={PLAN_NAME} onChange={reload} />}
                 {place === 'profile' && <Profile me={me} local={config.local} go={go} />}
               </>

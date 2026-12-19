@@ -35,6 +35,19 @@ window.recodeBangla = {
     'Most public websites. Pages behind a login do not work. Only use pages that are yours or that you may copy.': 'বেশির ভাগ পাবলিক ওয়েবসাইটই করা যায়। যেসব পেজে লগইন লাগে, সেগুলো হয় না। শুধু নিজের অথবা অনুমতি আছে এমন ওয়েবসাইট ব্যবহার করুন।',
     'Yes. Only you see the designs in your account.': 'না। আপনার অ্যাকাউন্টের ডিজাইন শুধু আপনিই দেখতে পাবেন।',
     'Pick a plan, send the money with bKash and enter the transaction ID. We check it and open your plan. Nothing renews by itself.': 'প্ল্যান বেছে নিয়ে বিকাশে সেন্ড মানি করুন, তারপর ট্রানজেকশন আইডি জমা দিন। যাচাই শেষে প্ল্যান চালু হয়ে যাবে। নিজে থেকে রিনিউ হয় না।',
+    // ---------- Invite and referrals ----------
+    Invite: 'ইনভাইট', 'Give 3 builds, get 3 builds': '৩টা বিল্ড দিন, ৩টা বিল্ড পান',
+    'Friends get 3 free builds when they join with your link. You get 3 more when they finish their first design.': 'আপনার লিংক দিয়ে জয়েন করলে বন্ধুরা ৩টা ফ্রি বিল্ড পায়। বন্ধু প্রথম ডিজাইনটা শেষ করলে আপনিও আরও ৩টা পাবেন।',
+    'Copy link': 'লিংক কপি করুন', 'Sign in with Google to get your own link.': 'নিজের লিংক পেতে Google দিয়ে সাইন ইন করুন।',
+    Share: 'শেয়ার',
+    'Ready-made Facebook post': 'রেডি Facebook পোস্ট', 'Copy it, paste it in a group or on your timeline.': 'কপি করে গ্রুপে বা নিজের টাইমলাইনে পোস্ট করে দিন।', 'Copy post': 'পোস্ট কপি করুন',
+    'Friends joined': 'যারা জয়েন করেছে', 'Finished a design': 'ডিজাইন শেষ করেছে', 'Builds earned': 'বিল্ড পেয়েছেন',
+    'Every reward is yours': 'সব রিওয়ার্ড আপনার', 'Thank you for sharing RECODE.': 'RECODE শেয়ার করার জন্য ধন্যবাদ।', 'Progress to the next reward': 'পরের রিওয়ার্ড পর্যন্ত এগিয়েছেন',
+    'Only new accounts count. Bonus builds never expire and are used after your plan\'s builds.': 'শুধু নতুন অ্যাকাউন্ট গোনা হয়। বোনাস বিল্ডের মেয়াদ শেষ হয় না, আর প্ল্যানের বিল্ড শেষ হলে তবেই এগুলো খরচ হয়।',
+    'Like it? Share RECODE and get 3 free builds': 'ভালো লেগেছে? RECODE শেয়ার করুন, ৩টা বিল্ড ফ্রি পান', 'Invite a friend': 'বন্ধুকে ইনভাইট করুন',
+    'Or invite a friend and get 3 builds free': 'অথবা বন্ধুকে ইনভাইট করুন, ৩টা বিল্ড ফ্রি পান',
+    'Paste any website link, get clean HTML and CSS or Next.js + Tailwind. Sign in with Google to claim them.': 'যেকোনো ওয়েবসাইটের লিংক পেস্ট করুন, পেয়ে যান গোছানো HTML ও CSS অথবা Next.js + Tailwind। Google দিয়ে সাইন ইন করে বিল্ডগুলো নিয়ে নিন।', 'Sign in with Google to invite friends.': 'বন্ধুদের ইনভাইট করতে Google দিয়ে সাইন ইন করুন।',
+    'Claim my builds': 'বিল্ডগুলো নিন',
     // ---------- Landing page: top bar and hero ----------
     'RECODE: turn any website into clean code': 'RECODE: যেকোনো ওয়েবসাইট বদলে যাক ক্লিন কোডে',
     'RECODE home': 'RECODE হোম',
@@ -189,6 +202,14 @@ window.recodeBangla = {
 
   // Texts with a number, a name or a date inside. $1 is the first part in brackets, also in Bangla.
   patterns: [
+    [/^(\d+) of (\d+) friends$/, '$2 জনের মধ্যে $1 জন'],
+    [/^(\w+) free for 30 days at (\d+)$/, '$2 জন হলে ৩০ দিন $1 ফ্রি'],
+    [/^(\d+) friends$/, '$1 জন বন্ধু'],
+    [/^(\w+) free for 30 days$/, '৩০ দিন $1 ফ্রি'],
+    [/^\+ (\d+) bonus builds?$/, '+ $1টি বোনাস বিল্ড'],
+    [/^(\d+) designs? left with (\d+) bonus$/, '$1টি ডিজাইন বাকি, এর মধ্যে $2টি বোনাস'],
+    [/^(.+) gave you 3 free builds\. Sign in with Google to claim them\.$/, '$1 আপনাকে ৩টা ফ্রি বিল্ড দিয়েছে। Google দিয়ে সাইন ইন করে নিয়ে নিন।'],
+    [/^You joined with (.+)'s invite and got 3 builds\.$/, '$1-এর ইনভাইট দিয়ে জয়েন করে আপনি ৩টা বিল্ড পেয়েছেন।'],
     [/^(\d+) of (\d+), new on (.+)$/, '$2টির মধ্যে $1টি, নতুন আসবে $3'],
     [/^(\d+) of (\d+)$/, '$2টির মধ্যে $1টি'],
     [/^(.+) plan$/, '$1 প্ল্যান'],

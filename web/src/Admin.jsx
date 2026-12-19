@@ -154,11 +154,12 @@ function Overview({ o, link }) {
   const plans = [['Free', free], ...PLANS.map(([id, name]) => [name, o.plans[id] || 0])], most = Math.max(1, ...plans.map(p => p[1]));
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat label="Users" value={o.users} note={`${o.usersWeek} new this week`} {...link('users')} />
         <Stat label="Designs" value={o.designs} note={`${o.designsWeek} made this week, ${o.sites} website${o.sites === 1 ? '' : 's'}`} {...link('designs')} />
         <Stat label="Active plans" value={o.active} note={o.gifted ? `${o.gifted} given by an admin` : 'All of them paid'} {...link('subscriptions')} />
         <Stat label="Income" value={taka(o.income)} note={`${taka(o.incomeMonth)} in the last 30 days`} {...link('payments')} />
+        <Stat label="Invited friends" value={o.referrals} note={`${o.referralsWeek} joined this week`} {...link('users')} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

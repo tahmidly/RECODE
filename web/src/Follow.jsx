@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 export const FACEBOOK = 'https://www.facebook.com/profile.php?id=61597545638834';
 
 // The Facebook "f", drawn here so no script or tracker from Facebook loads
-const Mark = ({ className }) => (
+export const Mark = ({ className }) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden="true" fill="currentColor">
     <path d="M13.5 21v-7.2h2.4l.4-2.9h-2.8V9.1c0-.8.2-1.4 1.4-1.4h1.5V5.1c-.3 0-1.1-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8v2.1H8.1v2.9h2.4V21z" />
   </svg>

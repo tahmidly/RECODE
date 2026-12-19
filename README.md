@@ -36,6 +36,12 @@ Limits and prices are in `src/plans.js`. The prices shown on the pages are in `w
 `npm run start:local` skips accounts and limits and only works on this computer.
 Accounts, downloads and payments are in `data/recode.db`. Back that folder up.
 
+## Invites
+
+Every signed-in person has a link, `/r/<code>`. It sets a 30-day `recode_ref` cookie and serves the landing page with a preview that names the inviter by first name. A friend who signs in with Google and gets a **new** account receives 3 bonus builds at once. The inviter gets 3 when that friend finishes a first design, so accounts that never build earn nothing. 5 active friends give Plus free for 30 days, 20 give Premium, once each (a given plan, not income). The per-friend reward stops after 50 friends. All numbers are `REFER` in `src/plans.js`.
+
+Bonus builds never expire and are used only after the plan's own builds. A design made with one can always be downloaded. `GET /api/invite` and `GET /api/me?full` return the invite details. `node test/referral.mjs` checks the rules.
+
 ## Bangla and English
 
 The pages are written in English. `web/public/brand/lang.js` replaces every text with the Bangla one from `web/public/brand/bn.js`, also when the page changes, and the switch in the top bar changes the language at once. Visitors from Bangladesh start in Bangla.

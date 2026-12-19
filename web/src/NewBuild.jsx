@@ -63,7 +63,7 @@ function Options({ open, value, onChange, onClose }) {
 }
 
 // The one form that starts every build: an address, what to build, go.
-export default function NewBuild({ me, onSite, onPage, plans }) {
+export default function NewBuild({ me, onSite, onPage, plans, invite }) {
   // "Build again" in the list of designs fills in the address.
   const [again] = useState(() => { try { const a = JSON.parse(sessionStorage.getItem('recode-again')); sessionStorage.removeItem('recode-again'); return a; } catch { return null; } });
   const [kind, setKind] = useState(again?.kind || 'page'), [error, setError] = useState(''), [options, setOptions] = useState(savedOptions);
@@ -117,7 +117,7 @@ export default function NewBuild({ me, onSite, onPage, plans }) {
       <Options open={choosing} value={options} onChange={choose} onClose={() => setChoosing(false)} />
       <FastNotice open={notice} onClose={closeNotice} onOff={() => { choose(fill(true)); closeNotice(); }} />
       {error && <p id="site-url-error" role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
-      {full && <p className="mt-3 text-sm text-muted">{me.renews ? `You have used your free designs for this month. You get ${me.designs} new ones on ${day(me.renews)}.` : `You have used every design in your ${me.planName} plan.`}</p>}
+      {full && <p className="mt-3 text-sm text-muted">{me.renews ? `You have used your free designs for this month. You get ${me.designs} new ones on ${day(me.renews)}.` : `You have used every design in your ${me.planName} plan.`}{' '}<a href="/account/invite" onClick={e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); invite(); }} className="whitespace-nowrap text-green hover:underline">{`Or invite a friend and get ${me.invite?.reward ?? 3} builds free`}</a></p>}
     </form>
   );
 }

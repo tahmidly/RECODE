@@ -9,7 +9,7 @@ import { lookup } from 'node:dns/promises';
 import { BlockList, isIPv6 } from 'node:net';
 import { zipSync } from 'fflate';
 import { mime } from './pipeline.js';
-import { PAID, FREE, SITE_PAGES } from './plans.js';
+import { PAID, FREE, SITE_PAGES, REFER } from './plans.js';
 import { pageKey, zipSite } from './site.js';
 import { readOptions, STEPS } from './options.js';
 import { cover } from './cover.js';
@@ -18,6 +18,7 @@ import { createStatic } from './static.js';
 const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
 const sendPublic = createStatic(PUBLIC);
 const EDITABLE = { html: 'index.html', css: 'css/style.css' };
+const INVITE_TEXT = 'Paste any website link, get clean HTML and CSS or Next.js + Tailwind. Sign in with Google to claim them.';
 const TRASH_DAYS = 30; // how long a deleted design can be restored
 const APP_PAGES = ['studio', 'account', 'sign-in', 'admin'];
 const inside = (base, rel) => { const p = path.resolve(base, '.' + path.sep + rel); return p.startsWith(base + path.sep) ? p : null; };
@@ -268,14 +269,18 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
 
   const sitesOf = who => store.sites(who.id).map(s => { const n = live.get(s.id); if (!n && turns.has(s.id)) return { ...s, queue: lines.convert.place(turns.get(s.id)) }; return n ? { ...s, live: { url: n.url, off: n.off, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; });
   const config = () => ({ google: !!auth.google, passwords: !!auth.passwords, payments: !!(pay || number), local });
+  // Null for people without a stored account. The link is /r/<code>.
+  const inviteOf = who => { const i = store.invite(who.id); return i && { ...i, link: `${home.origin}/r/${i.code}`, gift: REFER.gift, reward: REFER.reward }; };
   async function meOf(who, full) {
     if (full) await retryUnclear(who);
     const a = store.allowance(who), job = running(who);
     return {
       job: job && { id: job.id, url: job.url, seconds: job.since ? Math.round((Date.now() - job.since) / 1000) : 0, log: job.log.filter(e => e.type === 'log').map(e => e.text), off: job.off, queue: job.queue, picture: job.picture },
       user: who.user && { name: who.user.name, email: who.user.email, image: who.user.image, password: !!who.user.hasPassword, google: !!who.user.verified },
-      plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left),
+      plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left + a.bonus),
       downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, renews: a.renews, sites: !!a.plan.sites,
+      bonus: a.bonus,
+      ...(full && who.user && !local ? { invite: inviteOf(who) } : {}),
       ...(full && who.user ? { payments: store.payments(who.id), payTo: pay ? null : number } : {}),
       ...(who.admin ? { toCheck: store.toCheck() } : {}),
       ...(who.panel ? { panel: true } : {}),
@@ -292,6 +297,25 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (page !== 'sign-in' && page !== 'admin') boot.projects = await listProjects(who);
     if (page === 'account') boot.sites = sitesOf(who);
     await sendPublic(req, res, path.join(PUBLIC, 'index.html'), { boot });
+  }
+
+  // ---------- The landing page and the invite links ----------
+  // The preview tags need the real address, so the page carries __APP_URL__ and gets it here.
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const landing = html => html.replaceAll('__APP_URL__', home.origin);
+  const setTag = (html, key, value) => html.replace(new RegExp(`(<meta (?:property|name)="${key}" content=")[^"]*(")`), (_, a, b) => a + esc(value) + b);
+  // /r/<code>: the landing page with a preview that names the friend, and the friend's first name for the banner. An unknown code gives the normal page.
+  async function invitePage(req, res, code) {
+    const from = store.inviterOf(code), link = `${home.origin}/r/${code.toLowerCase()}`;
+    if (!from) return void await sendPublic(req, res, path.join(PUBLIC, 'landing/index.html'), { rewrite: landing, landing: true });
+    res.setHeader('set-cookie', `recode_ref=${code.toLowerCase()}; Path=/; Max-Age=${30 * 86400}; HttpOnly; SameSite=Lax${home.protocol === 'https:' ? '; Secure' : ''}`);
+    const title = `${from.name} gave you ${REFER.gift} free builds on RECODE`;
+    const rewrite = html => {
+      let h = landing(html).replaceAll('/brand/og.png', '/brand/og-invite.png');
+      for (const [key, value] of [['og:title', title], ['twitter:title', title], ['og:description', INVITE_TEXT], ['twitter:description', INVITE_TEXT], ['og:url', link]]) h = setTag(h, key, value);
+      return h;
+    };
+    await sendPublic(req, res, path.join(PUBLIC, 'landing/index.html'), { rewrite, boot: { invite: { name: from.name, gift: REFER.gift } } });
   }
 
   // ---------- The admin panel. Only owners (ADMIN_EMAIL) get past the first line. ----------
@@ -367,6 +391,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     }
 
     const who = await identify(req, res);
+    if (what === 'invite') { const i = who.user && !local && inviteOf(who); if (!i) throw refuse(401, 'Sign in with Google to invite friends.', 'signin'); return json(res, 200, i); }
     if (what === 'me') return json(res, 200, await meOf(who, url.searchParams.has('full')));
     if (what === 'jobs' && req.method === 'POST') {
       const job = jobs.get(name);
@@ -484,6 +509,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (req.method !== 'GET' && !origins.includes(req.headers.origin)) return json(res, 403, { error: 'Forbidden' });
       const url = new URL(req.url, 'http://localhost'), parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
       if (req.method === 'GET' && (!parts.length || (parts.length === 1 && ['privacy', 'terms'].includes(parts[0])) || APP_PAGES.includes(parts[0]))) countVisit(req);
+      if (req.method === 'GET' && parts[0] === 'r' && parts.length === 2) { countVisit(req); return await invitePage(req, res, parts[1]); }
       if (parts[0] === 'api') return await api(req, res, url, parts.slice(1));
       if (parts[0] === 'auth') { if (!await auth.handle?.(req, res, url)) json(res, 404, { error: 'Not found' }); return; }
       if (APP_PAGES.includes(parts[0])) return await appPage(req, res, url, parts[0]);
@@ -499,7 +525,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       // Built by web/: the landing page is plain HTML, the other pages are the app.
       const LEGAL = { privacy: 'legal/privacy.html', terms: 'legal/terms.html' };
       const file = inside(PUBLIC, !parts.length ? 'landing/index.html' : parts.length === 1 && LEGAL[parts[0]] ? LEGAL[parts[0]] : APP_PAGES.includes(parts[0]) ? 'index.html' : parts.join('/'));
-      if (!file || !await sendPublic(req, res, file, { version: url.searchParams.get('v'), landing: !parts.length })) json(res, 404, { error: 'Not found' });
+      if (!file || !await sendPublic(req, res, file, { version: url.searchParams.get('v'), landing: !parts.length, rewrite: !parts.length ? landing : undefined })) json(res, 404, { error: 'Not found' });
       return;
     } catch (e) {
       if (res.headersSent) return res.end();

@@ -7,6 +7,7 @@ import { asIs, box, button, Formats, shortPath, Waiting } from './ui.jsx';
 import { LiveBuild, PageList, partDone, Scores, widthsOf } from './Building.jsx';
 import Compare from './Compare.jsx';
 import NewBuild from './NewBuild.jsx';
+import { InviteNudge } from './Invite.jsx';
 
 // Which of the found pages to build
 function Choose({ found, busy, onBuild, onCancel }) {
@@ -81,7 +82,7 @@ function BuildSite({ site, cancel, reload }) {
   );
 }
 
-function Ready({ page, site, download, onAgain }) {
+function Ready({ page, site, download, onAgain, go, reward }) {
   const [formats, setFormats] = useState(null);
   const done = site ? site.pages.filter(p => p.name).length : 1, total = site ? site.pages.length : 1;
   const heading = !site ? 'Your page is ready' : done === total ? 'Your website is ready' : done ? `${done} of ${total} pages are ready` : 'No page could be built';
@@ -95,6 +96,7 @@ function Ready({ page, site, download, onAgain }) {
           {done > 0 && <button onClick={e => { if (download() === true) setFormats(e.currentTarget); }} aria-haspopup={site ? undefined : 'menu'} aria-expanded={site ? undefined : !!formats} className="btn-green inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-medium"><Download className="size-4" aria-hidden="true" />Download ZIP{!site && <ChevronDown className={`-mr-1 size-4 transition-transform ${formats ? 'rotate-180' : ''}`} aria-hidden="true" />}</button>}
         </div>
       </div>
+      {done > 0 && <InviteNudge go={go} reward={reward} />}
       {page && <Compare page={page} className="aspect-[16/9] max-sm:aspect-[4/5]" />}
       {page && (widthsOf(page).length ? <Scores list={widthsOf(page)} className="mt-5" /> : <p className="mt-4 text-sm text-muted">Not compared yet. Choose Measure in the studio to get a score.</p>)}
       {site && (total > 1 || done < total) && <div className={cn(box, 'mt-6 overflow-hidden')}><PageList site={site} /></div>}
@@ -177,12 +179,12 @@ export default function Build({ me, sites, projects, reload, download, downloadS
     <div>
       {step !== 'form' && <Steps names={path} now={{ page: 1, look: 0, choose: 1, site: 2, ready: path.length - 1 }[step]} />}
       {error && <p role="alert" className="mb-5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
-      {step === 'form' && <NewBuild me={me} onSite={look} onPage={buildPage} plans={() => go('plans')} />}
+      {step === 'form' && <NewBuild me={me} onSite={look} onPage={buildPage} plans={() => go('plans')} invite={() => go('invite')} />}
       {step === 'look' && <div className={box}><Waiting text={line} /></div>}
       {step === 'choose' && <Choose key={found.url} found={found} busy={busy} onBuild={buildSite} onCancel={close} />}
       {step === 'page' && <Progress title={host(page.url)} done={partDone(page.log, page.off) * 100} cancel={() => cancelJob(page.id).catch(fail)}><LiveBuild key={page.id} {...page} address={`/api/jobs/${page.id}`} /></Progress>}
       {step === 'site' && <BuildSite site={current} cancel={cancelSite} reload={reload} />}
-      {step === 'ready' && <Ready page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} />}
+      {step === 'ready' && <Ready page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} go={go} reward={me.invite?.reward} />}
       {step === 'form' && <Recent projects={projects} go={go} />}
     </div>
   );

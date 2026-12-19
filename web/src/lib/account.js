@@ -41,4 +41,4 @@ export async function signOut(to = '/') {
 }
 
 export const initials = name => (name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-export const leftText = me => (me.left === null ? 'No limits' : `${me.left} of ${me.designs} design${me.designs === 1 ? '' : 's'} left${me.renews ? ' this month' : ''}`);
+export const leftText = me => (me.left === null ? 'No limits' : me.bonus > 0 ? `${me.left} design${me.left === 1 ? '' : 's'} left with ${me.bonus} bonus` : `${me.left} of ${me.designs} design${me.designs === 1 ? '' : 's'} left${me.renews ? ' this month' : ''}`);

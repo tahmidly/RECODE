@@ -1,6 +1,6 @@
 // The round profile badge in the landing page's top bar. Built to public/assets/landing-account.js.
 // The picture shows at once from a small cookie; the plan is filled in when the server answers.
-import { getMe, initials, knownPerson, leftText, signOut } from './lib/account.js';
+import { fromPage, getMe, initials, knownPerson, leftText, signOut } from './lib/account.js';
 
 const slot = document.querySelector('[data-account]');
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -31,3 +31,12 @@ getMe().then(me => {
   if (!me.user) { if (known) { slot.replaceChildren(el('a', { className: 'account-sign-in', href: '/sign-in?mode=sign-in', textContent: 'Sign in' })); } return; }
   (fill || badge(me.user))(me);
 }).catch(() => {});
+
+// A link from a friend (/r/<code>): the server puts the friend's first name in the page, and a slim bar says what they get.
+const invite = fromPage('invite');
+if (invite?.name && !known) {
+  document.head.append(el('style', { textContent: '.invite-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 16px;padding:10px 16px;background:#2ef58e;color:#03140a;font:500 14px/1.4 var(--font-main,system-ui,sans-serif);text-align:center}.invite-bar a{padding:6px 14px;border-radius:999px;background:#03140a;color:#2ef58e;font-weight:600;white-space:nowrap}' }));
+  document.body.prepend(el('div', { className: 'invite-bar', role: 'status' },
+    el('span', { textContent: `${invite.name} gave you ${invite.gift || 3} free builds. Sign in with Google to claim them.` }),
+    el('a', { href: '/sign-in?mode=register', textContent: 'Claim my builds' })));
+}
