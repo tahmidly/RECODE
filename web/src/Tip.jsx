@@ -1,5 +1,6 @@
-// After a build, a small thank-you note: if the design is good, the little brother who made RECODE would like a Speed.
-// It shows a moment after the result appears, once per design and at most once a day, and never blocks anything.
+// A small thank-you note: if the design is good, the little brother who made RECODE would like a Speed.
+// It opens only when something asks for it (a Great rating, a download, the 2nd design, or the quiet "Buy us a Speed" link), once per person ever,
+// and never on the same screen as the rating row. "I paid" only sends a claim: the builds come when the owner has seen the money.
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, X } from 'lucide-react';
 import '@fontsource-variable/noto-serif-bengali';
@@ -146,44 +147,42 @@ function Confetti() {
 // Tells the server what the person chose, for the admin report. It never gets in the way.
 const tell = (choice, design) => fetch('/api/tip', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ choice, design }), keepalive: true }).catch(() => {});
 
-let opened = false; // one popup per page load, even before the server has heard about it
-
-export default function Tip({ name, me, fresh }) {
+// ask: { id, name, why, force } from the page. A new id asks again. The server says whether it may show (once per person ever); force is the quiet link.
+// onOpen / onClose tell the page, so the rating row steps aside while this is open. onPaid: a claim was sent.
+export default function Tip({ ask, onOpen, onClose, onPaid }) {
   const dialog = useRef(null), [number, setNumber] = useState(null), [open, setOpen] = useState(false), [copied, setCopied] = useState(false), [step, setStep] = useState('ask');
-  const [who, setWho] = useState(me?.user?.name || ''), [problem, setProblem] = useState(''), [busy, setBusy] = useState(false), [gift, setGift] = useState(0);
+  const [from, setFrom] = useState(''), [problem, setProblem] = useState(''), [busy, setBusy] = useState(false), [already, setAlready] = useState(false), name = ask?.name || '';
+  const busyAsking = useRef(false);
 
   useEffect(() => {
-    if (!name) return;
-    let timer, stop = false;
-    // The server decides: it shows once per person, to people who have made a design.
+    if (!ask || busyAsking.current || open) return;
+    busyAsking.current = true;
     Promise.all([getConfig(), getMe()]).then(([c, m]) => {
-      if (stop || opened || !c.tipTo || !m.tip) return;
-      setNumber(c.tipTo);
-      timer = setTimeout(() => { if (opened) return; opened = true; setOpen(true); tell('shown', name); }, 1800); // the page shows first
-    }).catch(() => {});
-    return () => { stop = true; clearTimeout(timer); };
-  }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
+      if (!c.tipTo || !m.user || (!ask.force && !m.tip)) return;
+      setNumber(c.tipTo); setStep('ask'); setProblem(''); setOpen(true); onOpen?.(); tell('shown', ask.name || 'design');
+    }).catch(() => {}).finally(() => { busyAsking.current = false; });
+  }, [ask?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (open) dialog.current?.showModal(); }, [open]);
   if (!number) return null;
-  const close = choice => { if (choice) tell(choice, name); dialog.current?.close(); setOpen(false); };
+  const close = choice => { if (choice) tell(choice, name); dialog.current?.close(); setOpen(false); onClose?.(); };
   async function copy() { try { await navigator.clipboard.writeText(number); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* it can still be typed */ } }
   const send = () => { copy(); tell('send', name); setStep('thanks'); };
   const thanks = step === 'thanks';
   async function paid(e) {
     e.preventDefault();
-    if (!who.trim()) return setProblem('আপনার নাম লিখুন।');
+    if (!/^(\+?88)?01[3-9]\d{8}$/.test(from.replace(/[\s-]/g, ''))) return setProblem('১১ সংখ্যার বিকাশ নম্বর দিন, যেমন 01XXXXXXXXX।');
     setBusy(true); setProblem('');
     try {
-      const r = await fetch('/api/tip', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ choice: 'paid', design: name, name: who.trim() }) });
-      if (r.ok) { const d = await r.json().catch(() => ({})); setGift(d.gift || 0); setStep('done'); }
-      else setProblem(r.status === 400 ? 'আপনার নাম লিখুন।' : 'জমা হয়নি। একটু পরে আবার চেষ্টা করুন।');
+      const r = await fetch('/api/tip', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ choice: 'paid', design: name || null, sender: from }) });
+      if (r.ok) { const d = await r.json().catch(() => ({})); setAlready(!!d.already); setStep('done'); onPaid?.(); }
+      else setProblem(r.status === 400 ? '১১ সংখ্যার বিকাশ নম্বর দিন, যেমন 01XXXXXXXXX।' : r.status === 429 ? 'একটু পরে আবার চেষ্টা করুন।' : 'জমা হয়নি। একটু পরে আবার চেষ্টা করুন।');
     } catch { setProblem('জমা হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।'); }
     setBusy(false);
   }
 
   return (
-    <dialog ref={dialog} onClose={() => setOpen(false)} onCancel={() => tell('close', name)} onClick={e => { if (e.target === dialog.current) close('close'); }} aria-labelledby="tip-title" lang="bn" className="tip m-auto max-h-[96dvh] w-[min(94vw,640px)] overflow-visible rounded-[30px] bg-transparent p-0 backdrop:bg-black/75 backdrop:backdrop-blur-sm">
+    <dialog ref={dialog} onClose={() => { setOpen(false); onClose?.(); }} onCancel={() => tell('close', name)} onClick={e => { if (e.target === dialog.current) close('close'); }} aria-labelledby="tip-title" lang="bn" className="tip m-auto max-h-[96dvh] w-[min(94vw,640px)] overflow-visible rounded-[30px] bg-transparent p-0 backdrop:bg-black/75 backdrop:backdrop-blur-sm">
       {open && (
         <div lang="bn" translate="no" className="tip-card relative isolate overflow-hidden rounded-[30px] border-4 border-white">
           <Scene />
@@ -194,10 +193,7 @@ export default function Tip({ name, me, fresh }) {
           {step === 'done' ? (
             <>
               <h2 id="tip-title" className="text-[1.35rem] leading-snug text-[#0f6b34]">ধন্যবাদ ভাই!</h2>
-              {gift > 0 ? (<>
-                <p className="mx-auto mt-2 max-w-[30ch] text-[1.85rem] leading-[1.35] text-balance">স্পিডের জন্য আমার পক্ষ থেকে আরও <span className="whitespace-nowrap">৩টি ডিজাইন</span> আপনার জন্য</p>
-                <p className="tip-gift mx-auto mt-5 inline-flex items-center gap-3 rounded-2xl bg-[#effaf2] px-5 py-3 text-lg text-[#0f6b34]"><span className="grid size-10 place-items-center rounded-full bg-[#22b45a] text-xl text-white">+৩</span>৩টি ফ্রি ডিজাইন যোগ হয়েছে</p>
-              </>) : <p className="mx-auto mt-2 max-w-[30ch] text-[1.85rem] leading-[1.35] text-balance">স্পিড পৌঁছে গেলেই ছোট ভাইয়ের বিল্ডের স্পিড বেড়ে যাবে।</p>}
+              <p className="mx-auto mt-2 max-w-[30ch] text-[1.85rem] leading-[1.35] text-balance">{already ? 'আপনার আগের স্পিড আমরা দেখছি। পেলেই বিল্ড যোগ করে দেব।' : 'আমরা দেখে নিচ্ছি। টাকা পেলেই ৩টি বিল্ড যোগ করে দেব।'}</p>
               <button onClick={() => close()} className="tip-go h-13 rounded-2xl text-lg font-bold mt-6 w-full">ঠিক আছে</button>
             </>
           ) : thanks ? (
@@ -206,11 +202,11 @@ export default function Tip({ name, me, fresh }) {
               <ol className="mt-5 space-y-3 rounded-2xl bg-[#effaf2] p-4 text-left text-base sm:p-5">
                 <li className="flex items-center gap-3"><b className="grid size-7 shrink-0 place-items-center rounded-full bg-[#22b45a] text-sm text-white">১</b><span>বিকাশ অ্যাপ খুলে <b>সেন্ড মানি</b> চাপুন</span></li>
                 <li className="flex flex-wrap items-center gap-x-3 gap-y-2"><b className="grid size-7 shrink-0 place-items-center rounded-full bg-[#22b45a] text-sm text-white">২</b><span>নম্বর:</span><span translate="no" className="text-xl font-bold tabular-nums">{number}</span><button type="button" onClick={copy} className={cn('inline-flex h-9 px-3 text-sm shrink-0 items-center gap-2 rounded-xl border-2 border-[#cfe3d5] bg-white font-semibold text-[#12301d] transition-colors hover:border-[#22b45a]', copied && 'border-[#22b45a] text-[#15803d]')}>{copied ? <Check className="size-5" aria-hidden="true" /> : <Copy className="size-5" aria-hidden="true" />}{copied ? 'কপি হয়েছে' : 'কপি'}</button></li>
-                <li className="flex items-center gap-3"><b className="grid size-7 shrink-0 place-items-center rounded-full bg-[#22b45a] text-sm text-white">৩</b><span>৩০ টাকা পাঠিয়ে নিচে আপনার নাম দিন</span></li>
+                <li className="flex items-center gap-3"><b className="grid size-7 shrink-0 place-items-center rounded-full bg-[#22b45a] text-sm text-white">৩</b><span>৩০ টাকা পাঠিয়ে নিচে সেই নম্বরটা দিন</span></li>
               </ol>
               <div className="mt-5 space-y-4 text-left">
-                <label className="block text-base font-semibold">আপনার নাম
-                  <input value={who} onChange={e => setWho(e.target.value)} required maxLength={60} autoComplete="name" placeholder="বিকাশে যে নামে পাঠিয়েছেন" className="mt-1.5 h-12 w-full rounded-xl border-2 border-[#cfe3d5] bg-white px-4 text-lg text-[#12301d] outline-none placeholder:text-[#93a99b] focus:border-[#22b45a]" />
+                <label className="block text-base font-semibold">কোন বিকাশ নম্বর থেকে পাঠিয়েছেন?
+                  <input value={from} onChange={e => setFrom(e.target.value)} required type="tel" inputMode="numeric" maxLength={20} autoComplete="tel-national" placeholder="01XXXXXXXXX" className="mt-1.5 h-12 w-full rounded-xl border-2 border-[#cfe3d5] bg-white px-4 text-lg text-[#12301d] outline-none placeholder:text-[#93a99b] focus:border-[#22b45a]" />
                 </label>
               </div>
               {problem && <p role="alert" className="mt-3 text-left text-[15px] font-semibold text-[#c62828]">{problem}</p>}
@@ -221,7 +217,7 @@ export default function Tip({ name, me, fresh }) {
             </form>
           ) : (
             <>
-              <h2 id="tip-title" className="text-[1.35rem] leading-snug text-[#0f6b34]">{fresh ? 'অভিনন্দন! আপনার ডিজাইন তৈরি' : 'RECODE দিয়ে ডিজাইন বানানোর জন্য ধন্যবাদ!'}</h2>
+              <h2 id="tip-title" className="text-[1.35rem] leading-snug text-[#0f6b34]">{ask?.why === 'link' ? 'RECODE-এর পাশে থাকার জন্য ধন্যবাদ!' : 'RECODE দিয়ে ডিজাইন বানানোর জন্য ধন্যবাদ!'}</h2>
               <p className="mx-auto mt-2 max-w-[34ch] text-[1.85rem] text-balance leading-[1.35] font-bold">ডিজাইনটি পছন্দ হলে ছোট ভাইকে স্পিড খাওয়ার জন্য <span className="whitespace-nowrap">৩০ টাকা</span> দিন।</p>
               <p className="mt-3 text-base text-[#3b5546]">স্পিড না খেলে ছোট ভাইয়ের বিল্ডের স্পিডও কমে যায়।</p>
               <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-[#effaf2] py-3 pr-3 pl-5 text-left">

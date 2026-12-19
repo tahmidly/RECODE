@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, LogOut, ShieldCheck, Ban, BarChart3, CircleX, CreditCard, CupSoda, Download, ExternalLink, Gift, Globe, LogIn, Trash2, UserPlus, Wand2, LayoutDashboard, LayoutGrid, LoaderCircle, Receipt, Search, Users } from 'lucide-react';
+import { ArrowLeft, LogOut, ShieldCheck, Ban, BarChart3, CircleX, CreditCard, CupSoda, Download, ExternalLink, Gift, Globe, LogIn, Trash2, UserPlus, Wand2, LayoutDashboard, LayoutGrid, LoaderCircle, MessageSquare, Receipt, Search, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getMe, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
@@ -17,6 +17,7 @@ const SECTIONS = [
   ['subscriptions', 'Subscriptions', CreditCard],
   ['payments', 'Payments', Receipt],
   ['speed', 'Speed', CupSoda],
+  ['feedback', 'Feedback', MessageSquare],
 ];
 const PLANS = [['starter', 'Starter', 99], ['plus', 'Plus', 299], ['pro', 'Premium', 999]];
 const PLAN_NAME = Object.fromEntries(PLANS.map(([id, name]) => [id, name]));
@@ -34,7 +35,7 @@ const card = cn(box, 'p-5 sm:p-6');
 export default function Admin() {
   const [me, setMe] = useState(null), [place, setPlace] = useState(readPlace), [error, setError] = useState(''), [toast, setToast] = useState('');
   const [report, setReport] = useState(null), [period, setPeriod] = useState('30');
-  const [overview, setOverview] = useState(null), [users, setUsers] = useState(null), [designs, setDesigns] = useState(null), [subs, setSubs] = useState(null), [speeds, setSpeeds] = useState(null);
+  const [overview, setOverview] = useState(null), [users, setUsers] = useState(null), [designs, setDesigns] = useState(null), [subs, setSubs] = useState(null), [speeds, setSpeeds] = useState(null), [feedback, setFeedback] = useState(null);
   const [who, setWho] = useState(readWho), [person, setPerson] = useState(null);
   const title = useRef(null);
 
@@ -51,6 +52,7 @@ export default function Admin() {
     subscriptions: () => read('/api/admin/subscriptions').then(setSubs),
     payments: async () => {},
     speed: () => read('/api/admin/speed').then(setSpeeds),
+    feedback: () => read('/api/admin/feedback').then(setFeedback),
   };
   const allowed = !!me?.panel;
   useEffect(() => { if (!allowed) return; setError(''); load[place]().catch(e => setError(e.message)); }, [allowed, place, who, place === 'report' && period]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -64,7 +66,7 @@ export default function Admin() {
   }
   // After giving or ending a plan, the lists that show plans are read again.
   async function changed(text) {
-    setToast(text); setUsers(null); setSubs(null); setOverview(null); setPerson(null);
+    setToast(text); setUsers(null); setSubs(null); setOverview(null); setPerson(null); setFeedback(null); setSpeeds(null);
     await load[place]().catch(e => setError(e.message));
   }
 
@@ -79,6 +81,8 @@ export default function Admin() {
           {SECTIONS.map(([id, name, Icon]) => (
             <a key={id} {...link(id)} aria-current={place === id && !who ? 'page' : undefined} className={cn('flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors', place === id ? 'bg-green/12 text-green' : 'text-muted hover:bg-white/5 hover:text-ink')}>
               <Icon className="size-4.5" aria-hidden="true" />{name}
+              {id === 'speed' && overview?.speedToCheck > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-green px-1.5 text-xs text-night tabular-nums">{overview.speedToCheck}</span>}
+              {id === 'feedback' && overview?.feedbackOpen > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-green px-1.5 text-xs text-night tabular-nums">{overview.feedbackOpen}</span>}
               {id === 'payments' && overview?.toCheck > 0 && <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-green px-1.5 text-xs text-night tabular-nums">{overview.toCheck}</span>}
             </a>
           ))}
@@ -104,7 +108,8 @@ export default function Admin() {
           {place === 'users' && who && (person ? <Person p={person} changed={changed} back={link('users')} /> : !error && <Waiting text="Loading this person" />)}
           {place === 'designs' && (designs ? <AllDesigns list={designs} /> : !error && <Waiting text="Loading designs" />)}
           {place === 'subscriptions' && (subs ? <Subscriptions list={subs} changed={changed} /> : !error && <Waiting text="Loading subscriptions" />)}
-          {place === 'speed' && (speeds ? <Speed list={speeds} open={u => go('users', u.id)} /> : !error && <Waiting text="Loading the Speed popup answers" />)}
+          {place === 'speed' && (speeds ? <Speed data={speeds} open={u => go('users', u.id)} changed={changed} /> : !error && <Waiting text="Loading the Speed popup answers" />)}
+          {place === 'feedback' && (feedback ? <FeedbackList list={feedback} changed={changed} open={u => go('users', u)} /> : !error && <Waiting text="Loading feedback" />)}
           {place === 'payments' && <Sales names={PLAN_NAME} onChange={async () => setOverview(null)} />}
         </main>
       </div>
@@ -168,6 +173,8 @@ function Overview({ o, link }) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat label="Shared designs" value={o.shared} note="With a public link right now" />
         <Stat label="Share page views" value={o.shareViews} note="People only, no bots" />
+        <Stat label="Feedback" value={o.feedbackWeek} note={`this week · ${o.ratingsWeek ? `${Math.round((o.greatWeek / o.ratingsWeek) * 100)}% Great of ${o.ratingsWeek} rating${o.ratingsWeek === 1 ? '' : 's'}` : 'no ratings yet'} · ${o.feedbackOpen} open`} {...link('feedback')} />
+        <Stat label="Speed to check" value={o.speedToCheck} note="Claims waiting for you" {...link('speed')} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -595,17 +602,54 @@ const SPEED_STATES = [
   ['shown', 'Only saw it', 'bg-white/5 text-muted'],
 ];
 const speedState = p => (p.paid.length ? 'paid' : p.send ? 'send' : p.later ? 'later' : p.close ? 'close' : 'shown');
-function Speed({ list, open }) {
-  const [show, setShow] = useState('all'), [find, setFind] = useState('');
+function Claims({ claims, changed }) {
+  const [busy, setBusy] = useState(''), [error, setError] = useState('');
+  async function decide(c, what) {
+    setBusy(c.id); setError('');
+    try { const r = await send(`/api/admin/speed/${c.id}/${what}`); await changed(what === 'reject' ? 'Marked as not received' : r.gift ? 'Approved, 3 builds added' : 'Approved, no builds this time (already had them this month)'); } catch (e) { setError(e.message); }
+    setBusy('');
+  }
+  const waiting = claims.filter(c => c.status === 'review'), checked = claims.filter(c => c.status !== 'review');
+  return (
+    <section aria-labelledby="claims" className="mb-10">
+      <h2 id="claims" className="mb-3 font-medium">{`Waiting for you (${waiting.length})`}</h2>
+      {error && <p role="alert" className="mb-3 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+      {waiting.length ? (
+        <ul className={cn(box, 'divide-y divide-line')}>
+          {waiting.map(c => (
+            <li key={c.id} className="flex flex-wrap items-center gap-4 p-5 sm:px-6">
+              <div className="min-w-0 flex-1 basis-64">
+                <p className="text-xs text-muted">Sent ৳30 from</p>
+                <p translate="no" className="text-2xl font-medium tracking-tight tabular-nums select-all">{c.sender}</p>
+                <p className="mt-1 text-sm text-muted"><span translate="no">{c.name || 'Deleted account'}</span>{c.email && <> (<span translate="no">{c.email}</span>)</>}, {when(c.created)}</p>
+                {c.gotThisMonth && <p className="mt-1 text-sm text-[#ffd166]">Already got 3 builds this month. Approving adds none.</p>}
+              </div>
+              <div className="flex gap-2"><button disabled={busy === c.id} onClick={() => decide(c, 'reject')} className={button}>Not received</button><button disabled={busy === c.id} onClick={() => decide(c, 'approve')} className="btn-green h-10 rounded-xl px-5 text-sm font-medium disabled:opacity-60">Approve</button></div>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="rounded-2xl border border-dashed border-line px-6 py-10 text-center text-muted">Nothing to check. When someone says they sent a Speed, it shows here and you get an email.</p>}
+      {checked.length > 0 && (
+        <ul className="mt-4 divide-y divide-line text-sm">
+          {checked.slice(0, 30).map(c => <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3"><span translate="no" className="font-medium tabular-nums">{c.sender}</span><span translate="no" className="text-muted">{c.name || 'Deleted account'}</span><span className="text-muted">{when(c.decided || c.created)}</span><span className={c.status === 'approved' ? 'ml-auto text-green' : 'ml-auto text-muted'}>{c.status === 'approved' ? (c.gift ? 'Approved, +3 builds' : 'Approved, no builds') : 'Not received'}</span></li>)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Speed({ data, open, changed }) {
+  const list = data.people, [show, setShow] = useState('all'), [find, setFind] = useState('');
   const count = Object.fromEntries(SPEED_STATES.map(([id]) => [id, list.filter(p => speedState(p) === id).length]));
   const q = find.trim().toLowerCase();
   const rows = list.filter(p => (show === 'all' || speedState(p) === show) && (!q || `${p.name} ${p.email} ${p.paid.map(x => x.gave).join(' ')}`.toLowerCase().includes(q)));
   return (
     <>
+      <Claims claims={data.claims} changed={changed} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat label="Saw the popup" value={list.length} note="Each person sees it once" />
-        <Stat label="Paid" value={count.paid} note={list.length ? `${Math.round((count.paid / list.length) * 100)}% of people` : 'Nobody yet'} />
-        <Stat label="Clicked ৩০ টাকা পাঠাচ্ছি" value={count.send} note="Did not give a name yet" />
+        <Stat label="Paid (you approved)" value={count.paid} note={list.length ? `${Math.round((count.paid / list.length) * 100)}% of people` : 'Nobody yet'} />
+        <Stat label="Clicked ৩০ টাকা পাঠাচ্ছি" value={count.send} note="Did not send their number yet" />
         <Stat label="Clicked পরে দেব" value={count.later} note="Said later" />
         <Stat label="Closed or ignored" value={count.close + count.shown} note={`${count.close} closed, ${count.shown} only saw it`} />
       </div>
@@ -620,7 +664,7 @@ function Speed({ list, open }) {
       {rows.length ? (
         <div className={cn(box, 'mt-5 overflow-x-auto')}>
           <table className="w-full min-w-[760px] text-sm">
-            <thead><tr className="border-b border-line text-left text-muted">{['Person', 'What they did', 'Name they gave', 'Bonus', 'Saw it', 'Last action'].map(h => <th key={h} scope="col" className="px-4 py-3 font-normal first:pl-5">{h}</th>)}</tr></thead>
+            <thead><tr className="border-b border-line text-left text-muted">{['Person', 'What they did', 'Number they sent from', 'Bonus', 'Saw it', 'Last action'].map(h => <th key={h} scope="col" className="px-4 py-3 font-normal first:pl-5">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-line">
               {rows.map(p => {
                 const [, label, tone] = SPEED_STATES.find(([id]) => id === speedState(p));
@@ -639,7 +683,52 @@ function Speed({ list, open }) {
           </table>
         </div>
       ) : <p className="mt-5 rounded-2xl border border-dashed border-line px-6 py-14 text-center text-muted">{list.length ? 'Nobody matches.' : 'Nobody has seen the popup yet. It shows after a design is ready, and once on the dashboard to people who made designs before.'}</p>}
-      <p className="mt-4 text-sm text-muted">Check the names of people who paid against your bKash statement.</p>
+      <p className="mt-4 text-sm text-muted">Approve a claim only after you see the ৳30 in your bKash app.</p>
+    </>
+  );
+}
+
+// ---------- Feedback ----------
+const FB_FILTERS = [['all', 'All'], ['bad', 'Not good'], ['problem', 'Problems'], ['idea', 'Ideas'], ['praise', 'Praise'], ['open', 'Open']];
+const FB_MATCH = { all: () => true, bad: f => f.kind === 'rating' && f.rating === 1, problem: f => f.kind === 'problem', idea: f => f.kind === 'idea', praise: f => f.kind === 'praise', open: f => !f.done };
+const FB_TYPE = f => (f.kind === 'rating' ? [{ 3: '😍 Great', 2: '🙂 Okay', 1: '😕 Not good' }[f.rating], f.rating === 1 ? 'bg-destructive/15 text-destructive' : f.rating === 3 ? 'bg-green/15 text-green' : 'bg-white/8 text-ink'] : [{ idea: 'Idea', problem: 'Problem', praise: 'Praise' }[f.kind], f.kind === 'problem' ? 'bg-destructive/15 text-destructive' : f.kind === 'praise' ? 'bg-green/15 text-green' : 'bg-white/8 text-ink']);
+function FeedbackRow({ f, changed, open }) {
+  const [replying, setReplying] = useState(false), [text, setText] = useState(f.reply || ''), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [label, tone] = FB_TYPE(f);
+  async function act(path, body, done) { setBusy(true); setError(''); try { await send(`/api/admin/feedback/${f.id}/${path}`, body); await changed(done); } catch (e) { setError(e.message); setBusy(false); } }
+  return (
+    <li className={cn('p-5 sm:px-6', f.done && 'opacity-60')}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button onClick={() => open(f.owner)} className="flex min-w-0 items-center gap-3 text-left hover:text-green"><Avatar user={{ name: f.name || '?', image: f.image }} className="size-9" /><span className="min-w-0"><span translate="no" className="block truncate font-medium">{f.name || 'Deleted account'}</span><span translate="no" className="block truncate text-xs text-muted">{f.email}</span></span></button>
+        <span className="rounded-lg bg-white/6 px-2 py-1 text-xs text-muted">{PLAN_NAME[f.plan] || 'Free'}</span>
+        <span className={cn('rounded-lg px-2 py-1 text-xs font-medium whitespace-nowrap', tone)}>{label}</span>
+        <span className="text-xs text-muted sm:ml-auto">{when(f.created)}</span>
+      </div>
+      {f.text && <p translate="no" className="mt-3 break-words whitespace-pre-line">{f.text}</p>}
+      {(f.detail || f.url) && <div className="mt-3 rounded-xl border border-line bg-white/[0.03] px-4 py-2.5 text-sm text-muted">{f.url && <p translate="no" className="break-all">{f.url}</p>}{f.detail && <p className="mt-0.5 break-words text-destructive">{f.detail}</p>}</div>}
+      {f.design && <p className="mt-3 text-sm">{f.base ? <a href={f.base} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-green hover:underline"><ExternalLink className="size-3.5" aria-hidden="true" /><span translate="no">{f.design}</span></a> : <span translate="no" className="text-muted">{f.design}</span>}</p>}
+      {f.reply && !replying && <div className="mt-3 rounded-xl border border-green/40 bg-green/8 px-4 py-3 text-sm"><p className="text-xs text-green">Your reply, {when(f.replied)}</p><p translate="no" className="mt-1 break-words whitespace-pre-line">{f.reply}</p></div>}
+      {replying && (
+        <form onSubmit={e => { e.preventDefault(); act('reply', { text }, 'Reply sent'); }} className="mt-3 flex flex-wrap gap-2">
+          <label className="min-w-0 flex-1 basis-64"><span className="sr-only">Reply</span><textarea autoFocus value={text} onChange={e => setText(e.target.value)} rows={2} maxLength={1000} placeholder="A short reply. They see it on their Feedback page." className="block w-full rounded-xl border border-line bg-white/5 px-4 py-2.5 text-sm outline-none placeholder:text-white/35 focus:border-green" /></label>
+          <button disabled={busy || !text.trim()} className="btn-green h-10 self-end rounded-xl px-5 text-sm font-medium disabled:opacity-60">Send reply</button>
+          <button type="button" onClick={() => setReplying(false)} className={cn(button, 'self-end')}>Cancel</button>
+        </form>
+      )}
+      {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+      {!replying && <div className="mt-3 flex gap-2"><button onClick={() => setReplying(true)} className={button}>{f.reply ? 'Edit reply' : 'Reply'}</button><button disabled={busy} onClick={() => act(f.done ? 'open' : 'done', null, f.done ? 'Opened again' : 'Marked as done')} className={button}>{f.done ? 'Open again' : 'Done'}</button></div>}
+    </li>
+  );
+}
+function FeedbackList({ list, changed, open }) {
+  const [show, setShow] = useState('all'), rows = list.filter(FB_MATCH[show]);
+  return (
+    <>
+      <div role="group" aria-label="Show" className="mb-5 flex flex-wrap gap-1 self-start rounded-xl border border-line p-1 sm:inline-flex">
+        {FB_FILTERS.map(([id, name]) => <button key={id} aria-pressed={show === id} onClick={() => setShow(id)} className={cn('h-8 rounded-lg px-3 text-sm', show === id ? 'bg-white/10 text-ink' : 'text-muted hover:text-ink')}>{`${name} (${list.filter(FB_MATCH[id]).length})`}</button>)}
+      </div>
+      {rows.length ? <ul className={cn(box, 'divide-y divide-line')}>{rows.map(f => <FeedbackRow key={f.id} f={f} changed={changed} open={open} />)}</ul>
+        : <p className="rounded-2xl border border-dashed border-line px-6 py-14 text-center text-muted">{list.length ? 'Nothing in this filter.' : 'No feedback yet. It shows here when someone rates a design or writes to you.'}</p>}
     </>
   );
 }

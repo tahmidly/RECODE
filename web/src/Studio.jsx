@@ -17,6 +17,7 @@ import { fromPage, getConfig, getMe } from '@/lib/account';
 import { useMotionChoice } from '@/lib/motion';
 import Brand from './Brand.jsx';
 import ShareDialog from './Share.jsx';
+import Tip from './Tip.jsx';
 import { AccountMenu, button, Formats, Gate, GateText, Waiting, zipUrl } from './ui.jsx';
 
 const WIDTHS = [[1920, 'Wide', Monitor], [1440, 'Desktop', Laptop], [768, 'Tablet', Tablet], [390, 'Phone', Smartphone]];
@@ -104,7 +105,7 @@ function Preview({ project, docs, version, width, view }) {
 export default function Studio() {
   const { moving } = useMotionChoice();
   const [projects, setProjects] = useState([]), [project, setProject] = useState(null), [docs, setDocs] = useState(null);
-  const [busy, setBusy] = useState(false), [note, setNote] = useState(null);
+  const [busy, setBusy] = useState(false), [note, setNote] = useState(null), [ask, setAsk] = useState(null); // ask: the Speed popup after a download
   const [width, setWidth] = useState(1440), [view, setView] = useState('rebuilt'), [file, setFile] = useState('html');
   const [version, setVersion] = useState(0), [dirty, setDirty] = useState(false);
   const [me, setMe] = useState(null), [local, setLocal] = useState(false), [gate, setGate] = useState(null), [failed, setFailed] = useState(false), [formats, setFormats] = useState(null), [sharing, setSharing] = useState(false);
@@ -158,7 +159,7 @@ export default function Studio() {
   async function download(format) {
     if (dirty && !await save()) return;
     setNote({ text: 'Preparing your download' });
-    try { await saveZip(zipUrl(project.name, format)); setNote(null); getMe().then(setMe).catch(() => {}); }
+    try { await saveZip(zipUrl(project.name, format)); setNote(null); setAsk({ id: Math.random(), why: 'download', name: project.name }); getMe().then(setMe).catch(() => {}); }
     catch (e) { setNote(null); fail(e); }
   }
 
@@ -208,6 +209,7 @@ export default function Studio() {
         )}
         {!ready && <div className="ml-auto flex xl:col-start-3 xl:justify-self-end"><AccountMenu me={me} local={local} /></div>}
       </header>
+      <Tip ask={ask} />
       <ShareDialog page={sharing ? project : null} onClose={() => setSharing(false)} />
       {note && <p role={note.error ? 'alert' : 'status'} className={`border-b border-line px-5 py-2.5 text-sm ${note.error ? 'bg-destructive/10 text-destructive' : 'bg-ground'}`}>{note.text}</p>}
 

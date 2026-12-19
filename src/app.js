@@ -39,7 +39,7 @@ function clientIp(req) {
 }
 // Generous: a real person never meets these. Each is { burst, perMinute }, kept per signed-in person or per address.
 // ref and auth are kept per address, and in Bangladesh thousands of mobile users share one (carrier NAT), so those two are high.
-const LIMITS = { build: [10, 10], scan: [6, 6], share: [20, 20], ref: [300, 300], auth: [120, 120] };
+const LIMITS = { build: [10, 10], scan: [6, 6], share: [20, 20], feedback: [10, 10], ref: [300, 300], auth: [120, 120] };
 const TOO_MANY = 'Too many tries. Wait a moment and try again.';
 
 const closed = new BlockList();
@@ -110,7 +110,7 @@ const ZIP_FORMATS = {
   next: { suffix: '-nextjs', make: async (dir, name) => { const { nextProject } = await import('./nextjs.js'); return zipFiles(await nextProject(dir, { name })); } },
 };
 
-export function createApp({ port, appUrl, output, store, auth, pay, number = null, secret, convert, recheck, findPages, local = false, rates = {} }) {
+export function createApp({ port, appUrl, output, store, auth, pay, number = null, secret, convert, recheck, findPages, local = false, rates = {}, mail = null, adminEmail = '' }) {
   const limits = Object.fromEntries(Object.entries({ ...LIMITS, ...rates }).map(([k, [burst, perMinute]]) => [k, createLimit({ burst, perMinute })]));
   function slowDown(kind, key) {
     const wait = limits[kind].take(key);
@@ -318,6 +318,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       plan: a.plan.id, planName: a.plan.name, designs: finite(a.plan.designs), used: a.used, left: finite(a.left + a.bonus),
       downloads: finite(a.plan.downloads), downloadsLeft: finite(a.downloadsLeft), downloaded: a.downloaded, ends: a.ends, renews: a.renews, sites: !!a.plan.sites,
       bonus: a.bonus,
+      // Feedback: whether the "How did it turn out?" row may show (once a day), how many designs there are (the 2nd brings the Speed popup), and the person's own Speed claim
+      ...(who.user ? { rateDue: store.feedback.rateDue(who.id), made: store.madeCount(who.id), speed: store.speedOf(who.id) } : {}),
       ...(full && who.user && !local ? { invite: inviteOf(who) } : {}),
       ...(full && who.user ? { payments: store.payments(who.id), payTo: pay ? null : number } : {}),
       ...(who.admin ? { toCheck: store.toCheck() } : {}),
@@ -419,6 +421,17 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     const day = new Date().toLocaleDateString('sv'), address = req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '';
     try { store.visit(day, sign(`visit|${day}|${address}|${agent}`).slice(0, 16)); } catch (e) { console.error('Visit:', e.message); }
   }
+  // The bKash number a Speed was sent from: 11 digits, with or without +880 or 880. Null when it is not one.
+  const readSender = v => { const n = String(v || '').replace(/[\s-]/g, '').replace(/^(\+?88)(?=01)/, ''); return /^01[3-9]\d{8}$/.test(n) ? n : null; };
+  // An email to the owner at once, so the money can be checked. Quietly nothing when email or ADMIN_EMAIL is not set up.
+  async function tellOwner(user, claim) {
+    const to = adminEmail.split(',').map(e => e.trim()).filter(Boolean);
+    if (!mail?.on || !to.length) return;
+    const at = new Date(claim.created).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }), link = `${home.origin}/admin/speed`;
+    const lines = [`${user.name} (${user.email}) says they sent ৳30 for a Speed.`, '', `From bKash number: ${claim.sender}`, `Time (Dhaka): ${at}`, '', `Check it and approve or reject it here: ${link}`, ''];
+    const page = `<p><b>${esc(user.name)}</b> (${esc(user.email)}) says they sent ৳30 for a Speed.</p><p>From bKash number: <b>${esc(claim.sender)}</b><br>Time (Dhaka): ${esc(at)}</p><p><a href="${esc(link)}">Check it and approve or reject it</a></p>`;
+    await mail.send({ to, subject: `Speed ৳30 to check: ${claim.sender}`, text: lines.join('\n'), html: page });
+  }
   async function adminApi(req, res, who, [part, id, action]) {
     if (!who.panel) throw refuse(404, 'Not found');
     if (req.method === 'GET' && part === 'overview') {
@@ -441,6 +454,20 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (req.method === 'GET' && part === 'designs') return json(res, 200, await Promise.all(store.admin.designs().map(designFacts)));
     if (req.method === 'GET' && part === 'subscriptions') return json(res, 200, store.admin.subscriptions());
     if (req.method === 'GET' && part === 'speed') return json(res, 200, store.admin.speeds());
+    if (req.method === 'POST' && part === 'speed') {
+      if (action === 'approve') { const gift = store.speedApprove(id || ''); if (gift === null) throw refuse(409, 'This one was already checked.'); return json(res, 200, { gift }); }
+      if (action === 'reject') { if (!store.speedReject(id || '')) throw refuse(409, 'This one was already checked.'); return json(res, 200, { done: true }); }
+    }
+    if (req.method === 'GET' && part === 'feedback') return json(res, 200, await Promise.all(store.feedback.list().map(async f => ({ ...f, base: f.design ? (await designFacts({ name: f.design })).base : null }))));
+    if (req.method === 'POST' && part === 'feedback') {
+      if (action === 'reply') {
+        const text = String((await readJson(req)).text ?? '').trim().slice(0, 1000);
+        if (!text) throw refuse(400, 'Write a reply first.');
+        if (!store.feedback.reply(id || '', text)) throw refuse(404, 'Not found');
+        return json(res, 200, { done: true });
+      }
+      if (action === 'done' || action === 'open') { if (!store.feedback.done(id || '', action === 'done')) throw refuse(404, 'Not found'); return json(res, 200, { done: true }); }
+    }
     if (req.method === 'POST' && part === 'users') {
       const person = store.admin.user(id || '');
       if (!person) throw refuse(404, 'That person was not found.');
@@ -481,19 +508,43 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     const who = await identify(req, res);
     if (what === 'invite') { const i = who.user && !local && inviteOf(who); if (!i) throw refuse(401, 'Sign in with Google to invite friends.', 'signin'); return json(res, 200, i); }
     if (what === 'me') return json(res, 200, await meOf(who, url.searchParams.has('full')));
-    // What someone chose in the Speed popup, for the admin report
+    // What someone chose in the Speed popup, for the admin report. "paid" is a claim from a bKash number: it brings nothing until the owner approves it.
     if (what === 'tip' && req.method === 'POST') {
       const body = await readJson(req), choice = String(body.choice || ''), design = String(body.design || '').slice(0, 120) || null;
       if (choice === 'paid') {
         if (!who.user) throw refuse(401, 'Sign in first.');
-        // The email is the account's own. Only the name the Speed was sent under is asked for.
-        const name = String(body.name || '').trim().slice(0, 60);
-        if (!name) throw refuse(400, 'Write your name.');
-        return json(res, 200, { saved: true, gift: store.speed(who.id, design, name).gift });
+        slowDown('feedback', who.id);
+        const sender = readSender(body.sender);
+        if (!sender) throw refuse(400, 'Enter the 11-digit bKash number you sent from.');
+        const claim = store.speedClaim(who.id, design, sender);
+        if (!claim) return json(res, 200, { saved: true, pending: true, already: true });
+        tellOwner(who.user, claim).catch(e => console.error('Speed mail:', e.message));
+        return json(res, 200, { saved: true, pending: true });
       }
       if (!['shown', 'later', 'send', 'copy', 'close'].includes(choice)) throw refuse(400, 'Unknown choice');
       if (who.user) store.tipped(who.id, design, choice);
       return json(res, 200, { saved: !!who.user });
+    }
+    // Feedback: ratings, ideas, problems and praise. Only the person's own messages ever come back.
+    if (what === 'feedback') {
+      if (!who.user) throw refuse(401, 'Sign in with Google to send feedback.', 'signin');
+      if (req.method === 'GET') return json(res, 200, store.feedback.mine(who.id));
+      if (req.method !== 'POST') throw refuse(405, 'Not allowed');
+      slowDown('feedback', who.id);
+      const body = await readJson(req), kind = String(body.kind || ''), text = String(body.text ?? '').trim();
+      if (!['rating', 'idea', 'problem', 'praise'].includes(kind)) throw refuse(400, 'Choose what you want to tell us.');
+      if (text.length > 2000) throw refuse(400, 'Please keep it under 2000 characters.');
+      const design = body.design ? String(body.design).slice(0, 120) : null;
+      if (design && !owns(who, design)) throw refuse(404, 'Design not found');
+      if (kind === 'rating') {
+        const rating = Number(body.rating);
+        if (![1, 2, 3].includes(rating)) throw refuse(400, 'Choose Great, Okay or Not good.');
+        if (!design) throw refuse(400, 'Rate a design.');
+        return json(res, 200, { saved: true, id: store.feedback.rate({ owner: who.id, rating, design, text }) });
+      }
+      const url = body.url ? String(body.url).trim().slice(0, 500) : null, detail = body.detail ? String(body.detail).trim().slice(0, 500) : null;
+      if (!text && !detail) throw refuse(400, 'Write a few words first.');
+      return json(res, 200, { saved: true, id: store.feedback.add({ owner: who.id, kind, text, design, url, detail }) });
     }
     if (what === 'jobs' && req.method === 'POST') {
       const job = jobs.get(name);

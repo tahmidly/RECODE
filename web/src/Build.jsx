@@ -3,12 +3,11 @@ import { ChevronDown, Download, LoaderCircle, X } from 'lucide-react';
 import { api, cancelJob, followJob, host, runJob, startJob } from '@/lib/api';
 import { savedOptions } from '@/lib/options';
 import { cn } from '@/lib/utils';
-import Tip from './Tip.jsx';
 import { asIs, box, button, Formats, shortPath, Waiting } from './ui.jsx';
 import { LiveBuild, PageList, partDone, Scores, widthsOf } from './Building.jsx';
 import Compare from './Compare.jsx';
 import NewBuild from './NewBuild.jsx';
-import { InviteNudge } from './Invite.jsx';
+import { AfterBuild, FeedbackDialog } from './Feedback.jsx';
 import ShareDialog from './Share.jsx';
 
 // Which of the found pages to build
@@ -84,7 +83,7 @@ function BuildSite({ site, cancel, reload }) {
   );
 }
 
-function Ready({ page, site, download, onAgain, go, reward, onShare }) {
+function Ready({ me, page, site, download, onAgain, go, reward, onShare, onSpeed, speedOpen, speedSeen }) {
   const [formats, setFormats] = useState(null);
   const done = site ? site.pages.filter(p => p.name).length : 1, total = site ? site.pages.length : 1;
   const heading = !site ? 'Your page is ready' : done === total ? 'Your website is ready' : done ? `${done} of ${total} pages are ready` : 'No page could be built';
@@ -98,7 +97,7 @@ function Ready({ page, site, download, onAgain, go, reward, onShare }) {
           {done > 0 && <button onClick={e => { if (download() === true) setFormats(e.currentTarget); }} aria-haspopup={site ? undefined : 'menu'} aria-expanded={site ? undefined : !!formats} className="btn-green inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-medium"><Download className="size-4" aria-hidden="true" />Download ZIP{!site && <ChevronDown className={`-mr-1 size-4 transition-transform ${formats ? 'rotate-180' : ''}`} aria-hidden="true" />}</button>}
         </div>
       </div>
-      {done > 0 && <InviteNudge go={go} reward={reward} onShare={page && onShare} />}
+      {done > 0 && <AfterBuild key={page?.name || site.id} me={me} design={page?.name || site.pages.find(p => p.name)?.name} go={go} reward={reward} onShare={page && onShare} onSpeed={onSpeed} speedOpen={speedOpen} speedSeen={speedSeen} />}
       {page && <Compare page={page} className="aspect-[16/9] max-sm:aspect-[4/5]" />}
       {page && (widthsOf(page).length ? <Scores list={widthsOf(page)} className="mt-5" /> : <p className="mt-4 text-sm text-muted">Not compared yet. Choose Measure in the studio to get a score.</p>)}
       {site && (total > 1 || done < total) && <div className={cn(box, 'mt-6 overflow-hidden')}><PageList site={site} /></div>}
@@ -125,10 +124,12 @@ function Recent({ projects, go }) {
 }
 
 // Everything about building happens here: the address, choosing pages, watching, and the result.
-export default function Build({ me, sites, projects, reload, download, downloadSite, setGate, go }) {
+export default function Build({ me, sites, projects, reload, download, downloadSite, setGate, go, onSpeed, speedOpen, speedSeen }) {
   const [found, setFound] = useState(null), [line, setLine] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [page, setPage] = useState(null), [ready, setReady] = useState(null), [last, setLast] = useState(null), [sharing, setSharing] = useState(null), seen = useRef(new Set());
-  const fail = (e, premium) => (e.reason ? setGate({ reason: e.reason, text: e.message, premium }) : e.cancelled || setError(e.message));
+  // A build that failed: its address and message go with "Tell us about it"
+  const [failure, setFailure] = useState(null), [telling, setTelling] = useState(null);
+  const fail = (e, premium, url) => { setFailure(null); if (e.reason) return setGate({ reason: e.reason, text: e.message, premium }); if (e.cancelled) return; setError(e.message); if (url && !e.lost) setFailure({ url, text: e.message }); };
   const current = sites.find(running), finished = !current && sites.find(s => s.id === last);
   useEffect(() => { if (current) setLast(current.id); }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -136,12 +137,12 @@ export default function Build({ me, sites, projects, reload, download, downloadS
   async function follow(id, url, seconds = 0) {
     if (seen.current.has(id)) return; seen.current.add(id);
     setPage({ id, url, seconds, log: [] }); setReady(null);
-    try { const r = await followJob(id, text => setPage(p => ({ ...p, log: [...p.log, text] })), picture => setPage(p => ({ ...p, picture })), queue => setPage(p => ({ ...p, queue })), off => setPage(p => ({ ...p, off }))); await reload(); setReady(r); } catch (e) { fail(e); await reload().catch(() => {}); }
+    try { const r = await followJob(id, text => setPage(p => ({ ...p, log: [...p.log, text] })), picture => setPage(p => ({ ...p, picture })), queue => setPage(p => ({ ...p, queue })), off => setPage(p => ({ ...p, off }))); await reload(); setReady(r); } catch (e) { fail(e, false, url); await reload().catch(() => {}); }
     setPage(null);
   }
   async function buildPage(url) {
     setError('');
-    try { const going = follow(await startJob('/api/convert', { url, options: savedOptions() }), url); reload().catch(() => {}); await going; } catch (e) { if (e.reason) sessionStorage.setItem('recode-url', url); fail(e); } // goes on by itself after paying
+    try { const going = follow(await startJob('/api/convert', { url, options: savedOptions() }), url); reload().catch(() => {}); await going; } catch (e) { if (e.reason) sessionStorage.setItem('recode-url', url); fail(e, false, url); } // goes on by itself after paying
   }
   // A build that was started in another tab, or before a reload
   useEffect(() => { if (me.job) follow(me.job.id, me.job.url, me.job.seconds); }, [me.job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -180,17 +181,16 @@ export default function Build({ me, sites, projects, reload, download, downloadS
   return (
     <div>
       {step !== 'form' && <Steps names={path} now={{ page: 1, look: 0, choose: 1, site: 2, ready: path.length - 1 }[step]} />}
-      {error && <p role="alert" className="mb-5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="mb-5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}{failure && <> <button onClick={() => setTelling(failure)} className="ml-1 text-muted underline hover:text-ink">Tell us about it</button></>}</p>}
       {step === 'form' && <NewBuild me={me} onSite={look} onPage={buildPage} plans={() => go('plans')} invite={() => go('invite')} first={!projects?.length} />}
       {step === 'look' && <div className={box}><Waiting text={line} /></div>}
       {step === 'choose' && <Choose key={found.url} found={found} busy={busy} onBuild={buildSite} onCancel={close} />}
       {step === 'page' && <Progress title={host(page.url)} done={partDone(page.log, page.off) * 100} cancel={() => cancelJob(page.id).catch(fail)}><LiveBuild key={page.id} {...page} address={`/api/jobs/${page.id}`} /></Progress>}
       {step === 'site' && <BuildSite site={current} cancel={cancelSite} reload={reload} />}
-      {step === 'ready' && <Ready page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} go={go} reward={me.invite?.reward} onShare={me.user?.email ? () => setSharing(projects.find(p => p.name === result.name) || result) : undefined} />}
+      {step === 'ready' && <Ready me={me} onSpeed={onSpeed} speedOpen={speedOpen} speedSeen={speedSeen} page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} go={go} reward={me.invite?.reward} onShare={me.user?.email ? () => setSharing(projects.find(p => p.name === result.name) || result) : undefined} />}
       <ShareDialog page={sharing} onChange={reload} onClose={() => setSharing(null)} />
       {step === 'form' && <Recent projects={projects} go={go} />}
-      {/* The Speed popup: on the dashboard for people who made designs before, or when a new design is ready. Once per person. */}
-      {(step === 'form' || step === 'ready') && <Tip name={step === 'ready' ? result?.name || finished?.id || 'design' : 'dashboard'} fresh={step === 'ready'} me={me} />}
+      <FeedbackDialog failure={telling} onClose={() => setTelling(null)} />
     </div>
   );
 }

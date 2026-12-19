@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, CreditCard, Gift, LayoutGrid, LoaderCircle, LogOut, Plus, Receipt, Shield, User } from 'lucide-react';
+import { Check, CreditCard, Gift, LayoutGrid, LoaderCircle, LogOut, MessageSquare, Plus, Receipt, Shield, User } from 'lucide-react';
 import { api, getProjects, saveZip } from '@/lib/api';
 import { fromPage, getConfig, getMe, leftText, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
@@ -11,6 +11,8 @@ import Build from './Build.jsx';
 import { PayWindow, Sales } from './Pay.jsx';
 import Designs, { worthShowing } from './Designs.jsx';
 import Invite from './Invite.jsx';
+import Feedback, { SpeedNote } from './Feedback.jsx';
+import Tip from './Tip.jsx';
 
 // The dashboard. Each section has its own address: /account, /account/designs, /account/plans and so on.
 const SECTIONS = [
@@ -20,6 +22,7 @@ const SECTIONS = [
   ['invite', 'Invite', Gift],
   ['sales', 'Payments', Receipt], // only the owner
   ['profile', 'Account', User],
+  ['feedback', 'Feedback', MessageSquare],
 ];
 const MOVED = { websites: '', payments: 'plans' }; // addresses of earlier versions
 // id, name, price in taka, designs, downloads, whole websites, who it is for, what it includes (as on the landing page)
@@ -50,7 +53,7 @@ function Go({ to, go, className, children, ...rest }) {
   return <a href={address(to)} className={className} {...rest} onClick={e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go(to); }}>{children}</a>;
 }
 
-function Plans({ me, chosen, payments, reload }) {
+function Plans({ me, chosen, payments, reload, tipTo, onSpeed }) {
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [paying, setPaying] = useState(null), review = me.payments?.find(p => p.status === 'review');
   async function buy(id) {
     if (me.payTo) { const [, name, price] = PLANS.find(p => p[0] === id); return setPaying({ id, name, price }); }
@@ -61,6 +64,7 @@ function Plans({ me, chosen, payments, reload }) {
     <>
       {error && <p role="alert" className="mb-5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
       {paying && <PayWindow plan={paying} number={me.payTo} onClose={() => setPaying(null)} onSent={async () => { await reload(); setPaying(null); scrollTo({ top: 0, behavior: 'instant' }); }} />}
+      <SpeedNote speed={me.speed} className="mb-8" />
       {review && <p role="status" className="mb-8 rounded-xl border border-green/40 bg-green/8 px-5 py-4">{`We are checking your payment of ৳${review.amount}, transaction ${review.trx}. ${PLAN_NAME[review.plan]} opens when it is confirmed.`}</p>}
       {me.designs !== null && (
         <div className="mb-10 max-w-md">
@@ -108,6 +112,7 @@ function Plans({ me, chosen, payments, reload }) {
           </ul>
         </section>
       )}
+      {tipTo && <p className="mt-12 text-sm text-muted"><button onClick={onSpeed} className="hover:text-green hover:underline">Buy us a Speed ৳30</button></p>}
     </>
   );
 }
@@ -151,12 +156,15 @@ function Profile({ me, local, go }) {
   );
 }
 
-const HEAD = { '': 'New build', designs: 'Designs', plans: 'Plan', invite: 'Invite', sales: 'Payments', profile: 'Account' };
+const HEAD = { '': 'New build', designs: 'Designs', plans: 'Plan', invite: 'Invite', sales: 'Payments', profile: 'Account', feedback: 'Feedback' };
 
 export default function Account() {
   const [query] = useState(() => new URLSearchParams(location.search)), chosen = query.get('plan'), payment = PAYMENT[query.get('payment')];
   const [toast, setToastState] = useState({}), setToast = (text, error = false) => setToastState({ text, error });
   const [place, setPlace] = useState(readPlace), [notice, setNotice] = useState(!!payment), title = useRef(null);
+  // The Speed popup: something asks for it (ask), and the rating row steps aside while it is open.
+  const [ask, setAsk] = useState(null), [speedOpen, setSpeedOpen] = useState(false), [speedSeen, setSpeedSeen] = useState(false);
+  const askSpeed = (why, name = '', force = false) => setAsk({ id: Math.random(), why, name, force });
   // The page already holds the first data, so nothing has to wait for the server.
   const [me, setMe] = useState(() => fromPage('me') || null), [projects, setProjects] = useState(() => fromPage('projects') || null), [sites, setSites] = useState(() => fromPage('sites') || null), [config, setConfig] = useState(() => fromPage('config') || {}), [error, setError] = useState(''), [gate, setGate] = useState(null);
   useEffect(() => {
@@ -195,7 +203,8 @@ export default function Account() {
     if (me.downloadsLeft === 0 && !me.downloaded.includes(p.name)) { setGate({ reason: 'upgrade', text: 'You have used your free downloads for this month. Pick a plan to download every design.' }); return false; }
     if (!format) return true;
     setToast('Preparing your download');
-    saveZip(zipUrl(p.name, format)).then(() => { setToast(''); getMe(true).then(setMe).catch(() => {}); })
+    saveZip(zipUrl(p.name, format)).then(() => { setToast(''); askSpeed('download', p.name); // the popup comes right after the download is on its way
+      getMe(true).then(setMe).catch(() => {}); })
       .catch(e => { setToast(''); if (e.reason) setGate({ reason: e.reason, text: e.message }); else setToast(e.message, true); });
     return true;
   }
@@ -216,7 +225,10 @@ export default function Account() {
             </Go>
           ))}
         </nav>
-        <Follow wide className="mt-auto" />
+        <div className="mt-auto">
+          <Follow wide />
+          {config.tipTo && <button onClick={() => askSpeed('link', '', true)} className="mt-2 w-full text-center text-xs text-muted hover:text-green hover:underline">Buy us a Speed ৳30</button>}
+        </div>
         {owner && <a href="/admin" className="mt-3 flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:bg-white/5 hover:text-ink"><Shield className="size-4.5" aria-hidden="true" />Admin panel</a>}
         {me?.user && (
           <div className="mt-3 flex items-center gap-3 border-t border-line px-2 pt-4">
@@ -240,11 +252,12 @@ export default function Account() {
                 {place === '' && <Gauge me={me} onClick={() => go('plans')} />}
               </div>
               <>
-                {place === '' && <Build me={me} sites={sites} projects={projects} reload={reload} download={download} downloadSite={downloadSite} setGate={setGate} go={go} />}
+                {place === '' && <Build me={me} sites={sites} projects={projects} reload={reload} download={download} downloadSite={downloadSite} setGate={setGate} go={go} onSpeed={askSpeed} speedOpen={speedOpen} speedSeen={speedSeen} />}
                 {place === 'designs' && <Designs me={me} projects={projects} sites={shown} reload={reload} setGate={setGate} download={download} downloadSite={downloadSite} go={go} />}
-                {place === 'plans' && <Plans me={me} chosen={PLAN_NAME[chosen] ? chosen : null} payments={config.payments} reload={reload} />}
+                {place === 'plans' && <Plans me={me} chosen={PLAN_NAME[chosen] ? chosen : null} payments={config.payments} reload={reload} tipTo={config.tipTo} onSpeed={() => askSpeed('link', '', true)} />}
                 {place === 'invite' && <Invite me={me} />}
                 {place === 'sales' && owner && <Sales names={PLAN_NAME} onChange={reload} />}
+                {place === 'feedback' && <Feedback me={me} />}
                 {place === 'profile' && <Profile me={me} local={config.local} go={go} />}
               </>
               <Follow className="mt-10 lg:hidden" />
@@ -259,6 +272,7 @@ export default function Account() {
         ))}
       </nav>
       {toast.text && <p role={toast.error ? 'alert' : 'status'} className={`fixed bottom-5 left-1/2 z-40 -translate-x-1/2 rounded-xl border bg-panel px-4 py-3 text-sm ${toast.error ? 'border-destructive/50 text-destructive' : 'border-line'}`}>{toast.text}</p>}
+      <Tip ask={ask} onOpen={() => { setSpeedOpen(true); setSpeedSeen(true); }} onClose={() => setSpeedOpen(false)} onPaid={() => reload().catch(() => {})} />
       <Gate gate={gate} next="/account" onClose={() => { setGate(null); sessionStorage.removeItem('recode-site'); sessionStorage.removeItem('recode-url'); }} />
     </div>
   );

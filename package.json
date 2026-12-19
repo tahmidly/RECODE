@@ -21,6 +21,7 @@
     "test:guard": "node test/guard.mjs",
     "lint": "node web/node_modules/oxlint/bin/oxlint",
     "test:lang": "node test/lang.mjs",
+    "test:feedback": "node test/feedback.mjs",
     "test:tailwind": "node test/tailwind.mjs",
     "test:nextjs": "node test/nextjs.mjs",
     "test:scene": "node test/scene.mjs && node test/menu.mjs"

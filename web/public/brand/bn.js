@@ -2,6 +2,23 @@
 // A text that is missing here stays English. test/lang.mjs lists what is missing.
 window.recodeBangla = {
   words: {
+    // Feedback, and the Speed link
+    'Feedback': 'মতামত', 'Tell us about it': 'আমাদের জানান', 'Buy us a Speed ৳30': 'একটা স্পিড খাওয়ান, ৩০ টাকা',
+    'How did it turn out? Tell us, we\'re here to fix what\'s wrong.': 'কেমন হলো? কিছু ঠিক না থাকলে বলুন, আমরা ঠিক করে দেব।',
+    'Great': 'দারুণ', 'Okay': 'মোটামুটি', 'Not good': 'ভালো হয়নি',
+    'What do you like? (optional)': 'কী ভালো লেগেছে? (না লিখলেও চলবে)', 'What should be better? (optional)': 'কী ঠিক হলে ভালো হয়? (না লিখলেও চলবে)',
+    'Send': 'পাঠান', 'Thanks! We read every message and work on it.': 'ধন্যবাদ! আপনার প্রতিটি কথা আমরা পড়ি, আর ঠিক করার কাজে লাগাই।',
+    'Tell us what you like, what\'s missing, or what went wrong. We read every message.': 'কী ভালো লাগছে, কী নেই, বা কোথায় সমস্যা হলো, আমাদের জানান। প্রতিটি মেসেজ আমরা পড়ি।',
+    'Idea': 'আইডিয়া', 'Problem': 'সমস্যা', 'Praise': 'ভালো লাগা', 'What do you want to tell us?': 'কী জানাতে চান?', 'Your message': 'আপনার মেসেজ',
+    'What would you like us to add?': 'কী যোগ করলে ভালো হয়?', 'What went wrong? We\'ll fix it.': 'কী সমস্যা হলো? আমরা ঠিক করে দেব।', 'What do you like?': 'কী ভালো লেগেছে?',
+    'Which page or link? (optional)': 'কোন পেজ বা লিংক? (না লিখলেও চলবে)', 'Something not right? Tell us and we\'ll fix it.': 'কিছু ঠিক হয়নি? বলুন, আমরা ঠিক করে দেব।',
+    'Sent with your message': 'মেসেজের সঙ্গে এটাও যাবে', 'Add a sentence if you like (optional)': 'চাইলে এক লাইন লিখুন (না লিখলেও চলবে)',
+    'Your messages': 'আপনার মেসেজ', 'Nothing yet. Your messages and our replies will show here.': 'এখনও কিছু নেই। আপনার মেসেজ আর আমাদের উত্তর এখানে দেখা যাবে।', 'Our reply': 'আমাদের উত্তর',
+    'We got your Speed, 3 builds added. Thank you!': 'আপনার স্পিড পেয়ে গেছি, ৩টি বিল্ড যোগ হয়েছে। ধন্যবাদ!',
+    'We got your Speed. Thank you! This month\'s 3 builds were already added.': 'আপনার স্পিড পেয়েছি, ধন্যবাদ! এ মাসের ৩টি বিল্ড আগেই যোগ হয়েছে।',
+    'Sign in with Google to send feedback.': 'মতামত পাঠাতে Google দিয়ে সাইন ইন করুন।', 'Not allowed': 'এটা করা যাবে না।', 'Choose what you want to tell us.': 'কী জানাতে চান, সেটা বেছে নিন।',
+    'Please keep it under 2000 characters.': 'লেখাটা ২০০০ অক্ষরের মধ্যে রাখুন।', 'Design not found': 'ডিজাইনটি খুঁজে পাওয়া যায়নি।', 'Choose Great, Okay or Not good.': 'দারুণ, মোটামুটি বা ভালো হয়নি, একটা বেছে নিন।',
+    'Rate a design.': 'কোন ডিজাইনের কথা বলছেন, সেটা ঠিক করুন।', 'Write a few words first.': 'আগে দু-এক লাইন লিখুন।', 'Enter the 11-digit bKash number you sent from.': 'যে বিকাশ নম্বর থেকে পাঠিয়েছেন, ১১ সংখ্যার সেই নম্বর দিন।',
     "We couldn't find this address. Check the link.": 'এই ঠিকানা খুঁজে পাওয়া যায়নি। লিংকটা ঠিক আছে কি না দেখে নিন।',
     "The site didn't answer. Try again in a minute.": 'সাইটটি সাড়া দিচ্ছে না। এক মিনিট পরে আবার চেষ্টা করুন।',
     "The site took too long to open. Try again.": 'সাইটটি ওপেন হতে অনেক সময় নিচ্ছে। আবার চেষ্টা করুন।',
@@ -231,6 +248,8 @@ window.recodeBangla = {
 
   // Texts with a number, a name or a date inside. $1 is the first part in brackets, also in Bangla.
   patterns: [
+    [/^We are checking your Speed from (\S+)\. We'll add 3 builds as soon as we see it\.$/, 'আপনার $1 নম্বর থেকে পাঠানো স্পিড আমরা দেখছি। পেলেই ৩টি বিল্ড যোগ করে দেব।'],
+    [/^We couldn't find a ৳30 from (\S+)\. If you sent it, reply on the Feedback page\.$/, '$1 নম্বর থেকে ৩০ টাকা পাঠানো খুঁজে পাইনি। পাঠিয়ে থাকলে মতামত পেজে আমাদের জানান।'],
     [/^Send a new code in (\d+)s$/, '$1 সেকেন্ড পরে নতুন কোড পাঠানো যাবে'],
     [/^(.+) turned (\S+) into clean code$/, m => `${m[1]} ${m[2]}-কে clean code-এ বদলে ফেলেছেন`],
     [/^([\d.]+)% match · HTML and CSS · (.+)$/, (m, t, d) => `${d(m[1])}% মিল · HTML ও CSS · ${d(t(m[2]))}`],

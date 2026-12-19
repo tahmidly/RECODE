@@ -75,6 +75,16 @@ export function openStore(file, now = Date.now) {
   `);
   // Sites that turned RECODE away. Kept 24 hours, so the next try is refused at once instead of using a build. reason: the sentence the person was shown.
   db.exec(`CREATE TABLE IF NOT EXISTS blocked_hosts (host TEXT PRIMARY KEY, reason TEXT NOT NULL, until INTEGER NOT NULL)`);
+  // Feedback: ratings after a design, ideas, problems and praise. rating: 3 great, 2 okay, 1 not good. detail: the failure message of a build.
+  // reply: the owner's answer, shown to the person. done: when the owner marked it as dealt with.
+  // speed_claims: "I sent a Speed" from a bKash number. It waits in 'review' until the owner has seen the money, then 'approved' or 'rejected'.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS feedback (id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL, rating INTEGER, text TEXT NOT NULL DEFAULT '', design TEXT, url TEXT, detail TEXT,
+      created INTEGER NOT NULL, reply TEXT, replied INTEGER, done INTEGER);
+    CREATE INDEX IF NOT EXISTS feedback_owner ON feedback (owner, created);
+    CREATE TABLE IF NOT EXISTS speed_claims (id TEXT PRIMARY KEY, owner TEXT NOT NULL, sender TEXT NOT NULL, design TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, decided INTEGER, gift INTEGER);
+    CREATE INDEX IF NOT EXISTS speed_claims_owner ON speed_claims (owner, status);
+  `);
   const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
   // A statement is compiled once for each text of SQL and used again.
   const statements = new Map();
@@ -179,14 +189,54 @@ export function openStore(file, now = Date.now) {
     tipped: (who, design, choice) => { if (!one("SELECT 1 x FROM events WHERE kind = 'tip' AND who = ? AND url IS ? AND detail = ?", who, design, choice)) event('tip', who, design, choice); },
     // The Speed popup shows once per person, ever: to anyone who has made a design and has not seen it yet.
     tipDue: who => !!one("SELECT 1 x FROM designs WHERE owner = ? AND name IS NOT NULL AND name NOT LIKE 'gone:%'", who) && !one("SELECT 1 x FROM events WHERE kind = 'tip' AND who = ? AND detail = 'shown'", who),
-    // A Speed someone says they sent, with the name they gave (their email is the account's).
-    // The first one in a month (Dhaka time) brings 3 bonus builds. Gives back how many it brought.
-    speed: (who, design, name) => together(() => {
-      const gift = one("SELECT 1 x FROM credits WHERE owner = ? AND reason = 'speed' AND created >= ?", who, month(now())[0]) ? 0 : SPEED_GIFT;
-      event('speed', who, design, JSON.stringify({ name }));
-      if (gift) run("INSERT INTO credits (owner, amount, reason, ref, created) VALUES (?, ?, 'speed', ?, ?)", who, gift, design, now());
-      return { gift };
+    // A Speed someone says they sent, from a bKash number. It brings nothing by itself: it waits for the owner to see the money.
+    // One open claim per person. Gives back the claim, or null when they already have one waiting.
+    speedClaim: (who, design, sender) => together(() => {
+      if (one("SELECT 1 x FROM speed_claims WHERE owner = ? AND status = 'review'", who)) return null;
+      const id = randomUUID();
+      run("INSERT INTO speed_claims (id, owner, sender, design, status, created) VALUES (?, ?, ?, ?, 'review', ?)", id, who, sender, design, now());
+      return { id, sender, created: now() };
     }),
+    // The owner saw the money: 3 bonus builds, but only the first approved Speed in a month (Dhaka time) brings them. Once only for each claim.
+    // Gives back how many builds it brought, or null when the claim is not waiting any more.
+    speedApprove: id => together(() => {
+      const c = one("SELECT * FROM speed_claims WHERE id = ? AND status = 'review'", id);
+      if (!c) return null;
+      const gift = one("SELECT 1 x FROM credits WHERE owner = ? AND reason = 'speed' AND created >= ?", c.owner, month(now())[0]) ? 0 : SPEED_GIFT;
+      run("UPDATE speed_claims SET status = 'approved', decided = ?, gift = ? WHERE id = ?", now(), gift, id);
+      event('speed', c.owner, c.design, JSON.stringify({ name: c.sender }));
+      if (gift && !one("SELECT 1 x FROM credits WHERE reason = 'speed' AND ref = ?", id)) run("INSERT INTO credits (owner, amount, reason, ref, created) VALUES (?, ?, 'speed', ?, ?)", c.owner, gift, id, now());
+      return gift;
+    }),
+    speedReject: id => run("UPDATE speed_claims SET status = 'rejected', decided = ?, gift = 0 WHERE id = ? AND status = 'review'", now(), id).changes > 0,
+    // What a person sees about their own Speed: the open claim, and the last answer from the last 14 days.
+    speedOf: who => ({
+      open: one("SELECT sender, created FROM speed_claims WHERE owner = ? AND status = 'review'", who) || null,
+      last: one("SELECT status, sender, gift, decided FROM speed_claims WHERE owner = ? AND status <> 'review' AND decided >= ? ORDER BY decided DESC LIMIT 1", who, now() - 14 * DAY) || null,
+    }),
+    // How many designs a person has made (not in the trash, not gone). The second one brings the Speed popup.
+    madeCount: who => one("SELECT count(*) n FROM designs WHERE owner = ? AND name IS NOT NULL AND name NOT LIKE 'gone:%' AND deleted IS NULL", who).n,
+
+    // ---------- Feedback ----------
+    feedback: {
+      // One rating for each design and person: rating it again changes it. text is kept when the new one has none.
+      rate: ({ owner, rating, design, text = '' }) => together(() => {
+        const old = one("SELECT id, text FROM feedback WHERE owner = ? AND kind = 'rating' AND design IS ?", owner, design);
+        if (old) { run('UPDATE feedback SET rating = ?, text = ? WHERE id = ?', rating, text || old.text, old.id); return old.id; }
+        const id = randomUUID(); run("INSERT INTO feedback (id, owner, kind, rating, text, design, created) VALUES (?, ?, 'rating', ?, ?, ?, ?)", id, owner, rating, text, design, now()); return id;
+      }),
+      add: ({ owner, kind, text, design = null, url = null, detail = null }) => {
+        const id = randomUUID(); run('INSERT INTO feedback (id, owner, kind, text, design, url, detail, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', id, owner, kind, text, design, url, detail, now()); return id;
+      },
+      // The rating row is asked for at most once a day for each person
+      rateDue: owner => !one("SELECT 1 x FROM feedback WHERE owner = ? AND kind = 'rating' AND created >= ?", owner, now() - DAY),
+      mine: owner => all('SELECT id, kind, rating, text, created, reply, replied FROM feedback WHERE owner = ? ORDER BY created DESC LIMIT 100', owner),
+      // For the admin panel: everyone's, newest first, with who sent it and their plan
+      list: () => all(`SELECT f.*, u.name, u.email, u.image FROM feedback f LEFT JOIN users u ON u.id = f.owner ORDER BY f.created DESC LIMIT 500`).map(f => { const p = running(f.owner); return { ...f, plan: p ? p.plan : 'free' }; }),
+      reply: (id, text) => run('UPDATE feedback SET reply = ?, replied = ? WHERE id = ?', text, now(), id).changes > 0,
+      done: (id, on) => run('UPDATE feedback SET done = ? WHERE id = ?', on ? now() : null, id).changes > 0,
+      open: () => one('SELECT count(*) n FROM feedback WHERE done IS NULL AND reply IS NULL').n,
+    },
     browserHash, noteBrowser, inviterOf: code => { const i = inviterOf(code); return i ? { id: i.id, name: firstName(i.name) } : null; }, codeOf,
     visit: (day, visitor) => run('INSERT INTO visits (day, visitor, first) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET views = views + 1', day, visitor, now()),
 
@@ -444,6 +494,9 @@ export function openStore(file, now = Date.now) {
           income: one(`SELECT coalesce(sum(amount), 0) n FROM payments WHERE status = 'paid' AND given IS NULL`).n,
           incomeMonth: one(`SELECT coalesce(sum(amount), 0) n FROM payments WHERE status = 'paid' AND given IS NULL AND created >= ?`, month).n,
           toCheck: one(`SELECT count(*) n FROM payments WHERE status = 'review'`).n,
+          speedToCheck: one(`SELECT count(*) n FROM speed_claims WHERE status = 'review'`).n,
+          feedbackWeek: one('SELECT count(*) n FROM feedback WHERE created >= ?', week).n, feedbackOpen: one('SELECT count(*) n FROM feedback WHERE done IS NULL AND reply IS NULL').n,
+          ratingsWeek: one("SELECT count(*) n FROM feedback WHERE kind = 'rating' AND created >= ?", week).n, greatWeek: one("SELECT count(*) n FROM feedback WHERE kind = 'rating' AND rating = 3 AND created >= ?", week).n,
           sites: one('SELECT count(*) n FROM sites WHERE deleted IS NULL').n,
           shared: one('SELECT count(*) n FROM shares WHERE stopped IS NULL').n, shareViews: one('SELECT coalesce(sum(views), 0) n FROM shares').n,
           referrals: one('SELECT count(*) n FROM users WHERE referred_by IS NOT NULL').n, referralsWeek: one('SELECT count(*) n FROM users WHERE referred_by IS NOT NULL AND created >= ?', week).n,
@@ -465,7 +518,12 @@ export function openStore(file, now = Date.now) {
           person(r).paid.push({ created: r.created, gave: d.name, design: r.design });
         }
         const gifts = new Map(all("SELECT owner, sum(amount) n FROM credits WHERE reason = 'speed' GROUP BY owner").map(g => [g.owner, g.n]));
-        return [...people.values()].map(p => ({ ...p, gift: gifts.get(p.id) || 0, last: Math.max(p.shown || 0, p.later || 0, p.send || 0, p.close || 0, p.paid[0]?.created || 0) })).sort((a, b) => b.last - a.last);
+        const list = [...people.values()].map(p => ({ ...p, gift: gifts.get(p.id) || 0, last: Math.max(p.shown || 0, p.later || 0, p.send || 0, p.close || 0, p.paid[0]?.created || 0) })).sort((a, b) => b.last - a.last);
+        // Claims: waiting ones first (oldest first, so nobody waits longest), then the checked ones. gotThisMonth: an approval now would bring no builds.
+        const claims = all(`SELECT c.id, c.owner, c.sender, c.design, c.status, c.created, c.decided, c.gift, u.name, u.email, u.image FROM speed_claims c LEFT JOIN users u ON u.id = c.owner
+          ORDER BY c.status = 'review' DESC, CASE WHEN c.status = 'review' THEN c.created END ASC, c.created DESC LIMIT 300`)
+          .map(c => ({ ...c, gotThisMonth: c.status === 'review' && !!one("SELECT 1 x FROM credits WHERE owner = ? AND reason = 'speed' AND created >= ?", c.owner, month(now())[0]) }));
+        return { claims, people: list };
       },
       subscriptions: () => all(`SELECT p.id, p.owner, p.plan, p.amount, p.given, p.trx_id AS trx, p.created, p.starts, p.ends, u.name, u.email, u.image
         FROM payments p LEFT JOIN users u ON u.id = p.owner WHERE p.status = 'paid' ORDER BY p.ends DESC LIMIT 300`).map(p => ({ ...p, active: p.starts <= now() && p.ends > now(), waiting: p.starts > now() })),
