@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, LogOut, ShieldCheck, Ban, BarChart3, CircleX, CreditCard, Download, ExternalLink, Gift, Globe, LogIn, Trash2, UserPlus, Wand2, LayoutDashboard, LayoutGrid, LoaderCircle, Receipt, Search, Users } from 'lucide-react';
+import { ArrowLeft, LogOut, ShieldCheck, Ban, BarChart3, CircleX, CreditCard, CupSoda, Download, ExternalLink, Gift, Globe, LogIn, Trash2, UserPlus, Wand2, LayoutDashboard, LayoutGrid, LoaderCircle, Receipt, Search, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getMe, signOut } from '@/lib/account';
 import { cn } from '@/lib/utils';
@@ -16,6 +16,7 @@ const SECTIONS = [
   ['designs', 'Designs', LayoutGrid],
   ['subscriptions', 'Subscriptions', CreditCard],
   ['payments', 'Payments', Receipt],
+  ['speed', 'Speed', CupSoda],
 ];
 const PLANS = [['starter', 'Starter', 99], ['plus', 'Plus', 299], ['pro', 'Premium', 999]];
 const PLAN_NAME = Object.fromEntries(PLANS.map(([id, name]) => [id, name]));
@@ -33,7 +34,7 @@ const card = cn(box, 'p-5 sm:p-6');
 export default function Admin() {
   const [me, setMe] = useState(null), [place, setPlace] = useState(readPlace), [error, setError] = useState(''), [toast, setToast] = useState('');
   const [report, setReport] = useState(null), [period, setPeriod] = useState('30');
-  const [overview, setOverview] = useState(null), [users, setUsers] = useState(null), [designs, setDesigns] = useState(null), [subs, setSubs] = useState(null);
+  const [overview, setOverview] = useState(null), [users, setUsers] = useState(null), [designs, setDesigns] = useState(null), [subs, setSubs] = useState(null), [speeds, setSpeeds] = useState(null);
   const [who, setWho] = useState(readWho), [person, setPerson] = useState(null);
   const title = useRef(null);
 
@@ -49,6 +50,7 @@ export default function Admin() {
     designs: () => read('/api/admin/designs').then(setDesigns),
     subscriptions: () => read('/api/admin/subscriptions').then(setSubs),
     payments: async () => {},
+    speed: () => read('/api/admin/speed').then(setSpeeds),
   };
   const allowed = !!me?.panel;
   useEffect(() => { if (!allowed) return; setError(''); load[place]().catch(e => setError(e.message)); }, [allowed, place, who, place === 'report' && period]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -102,6 +104,7 @@ export default function Admin() {
           {place === 'users' && who && (person ? <Person p={person} changed={changed} back={link('users')} /> : !error && <Waiting text="Loading this person" />)}
           {place === 'designs' && (designs ? <AllDesigns list={designs} /> : !error && <Waiting text="Loading designs" />)}
           {place === 'subscriptions' && (subs ? <Subscriptions list={subs} changed={changed} /> : !error && <Waiting text="Loading subscriptions" />)}
+          {place === 'speed' && (speeds ? <Speed list={speeds} open={u => go('users', u.id)} /> : !error && <Waiting text="Loading the Speed popup answers" />)}
           {place === 'payments' && <Sales names={PLAN_NAME} onChange={async () => setOverview(null)} />}
         </main>
       </div>
@@ -578,6 +581,65 @@ function AllDesigns({ list }) {
       <div className="mb-6 flex flex-wrap items-center gap-3"><Find value={find} onChange={setFind} label="Find a site, title or person" /><p className="text-sm text-muted sm:ml-auto">{`${shown.length} of ${list.length}`}</p></div>
       {!shown.length ? <p className="rounded-2xl border border-dashed border-line px-6 py-14 text-center text-muted">{list.length ? 'No design matches.' : 'Nobody has made a design yet.'}</p>
         : <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{shown.map(d => <DesignCard key={d.name} d={d} />)}</ul>}
+    </>
+  );
+}
+
+// ---------- Speed ----------
+// Who saw the Speed popup and what they did: paid (gave a name), clicked "৩০ টাকা পাঠাচ্ছি", clicked "পরে দেব", closed it, or only saw it.
+const SPEED_STATES = [
+  ['paid', 'Paid', 'bg-green/15 text-green'],
+  ['send', 'Clicked ৩০ টাকা পাঠাচ্ছি', 'bg-[#ffd166]/15 text-[#ffd166]'],
+  ['later', 'Clicked পরে দেব', 'bg-white/8 text-ink'],
+  ['close', 'Closed it', 'bg-white/8 text-muted'],
+  ['shown', 'Only saw it', 'bg-white/5 text-muted'],
+];
+const speedState = p => (p.paid.length ? 'paid' : p.send ? 'send' : p.later ? 'later' : p.close ? 'close' : 'shown');
+function Speed({ list, open }) {
+  const [show, setShow] = useState('all'), [find, setFind] = useState('');
+  const count = Object.fromEntries(SPEED_STATES.map(([id]) => [id, list.filter(p => speedState(p) === id).length]));
+  const q = find.trim().toLowerCase();
+  const rows = list.filter(p => (show === 'all' || speedState(p) === show) && (!q || `${p.name} ${p.email} ${p.paid.map(x => x.gave).join(' ')}`.toLowerCase().includes(q)));
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <Stat label="Saw the popup" value={list.length} note="Each person sees it once" />
+        <Stat label="Paid" value={count.paid} note={list.length ? `${Math.round((count.paid / list.length) * 100)}% of people` : 'Nobody yet'} />
+        <Stat label="Clicked ৩০ টাকা পাঠাচ্ছি" value={count.send} note="Did not give a name yet" />
+        <Stat label="Clicked পরে দেব" value={count.later} note="Said later" />
+        <Stat label="Closed or ignored" value={count.close + count.shown} note={`${count.close} closed, ${count.shown} only saw it`} />
+      </div>
+      <div className="mt-8 flex flex-wrap items-center gap-3">
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-1 rounded-xl border border-line p-1">
+          {[['all', `All (${list.length})`], ...SPEED_STATES.map(([id, name]) => [id, `${name} (${count[id]})`])].map(([id, name]) => (
+            <button key={id} aria-pressed={show === id} onClick={() => setShow(id)} className={cn('h-8 rounded-lg px-3 text-sm', show === id ? 'bg-white/10 text-ink' : 'text-muted hover:text-ink')}>{name}</button>
+          ))}
+        </div>
+        <Find value={find} onChange={setFind} label="Find a person or name" />
+      </div>
+      {rows.length ? (
+        <div className={cn(box, 'mt-5 overflow-x-auto')}>
+          <table className="w-full min-w-[760px] text-sm">
+            <thead><tr className="border-b border-line text-left text-muted">{['Person', 'What they did', 'Name they gave', 'Bonus', 'Saw it', 'Last action'].map(h => <th key={h} scope="col" className="px-4 py-3 font-normal first:pl-5">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-line">
+              {rows.map(p => {
+                const [, label, tone] = SPEED_STATES.find(([id]) => id === speedState(p));
+                return (
+                  <tr key={p.id}>
+                    <td className="px-4 py-3 pl-5"><button onClick={() => open(p)} className="flex min-w-0 items-center gap-3 text-left hover:text-green"><Avatar user={{ name: p.name || '?', image: p.image }} className="size-9" /><span className="min-w-0"><span translate="no" className="block truncate font-medium">{p.name || 'Deleted account'}</span><span translate="no" className="block truncate text-xs text-muted">{p.email}</span></span></button></td>
+                    <td className="px-4 py-3"><span className={cn('rounded-lg px-2 py-1 text-xs font-medium whitespace-nowrap', tone)}>{label}</span>{p.paid.length > 1 && <span className="ml-2 text-xs text-muted">{`${p.paid.length} times`}</span>}</td>
+                    <td translate="no" className="px-4 py-3">{p.paid[0]?.gave || <span className="text-muted">None</span>}</td>
+                    <td className="px-4 py-3 tabular-nums">{p.gift ? `+${p.gift} designs` : <span className="text-muted">None</span>}</td>
+                    <td className="px-4 py-3 whitespace-nowrap text-muted">{p.shown ? when(p.shown) : ''}</td>
+                    <td className="px-4 py-3 whitespace-nowrap text-muted">{when(p.last)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="mt-5 rounded-2xl border border-dashed border-line px-6 py-14 text-center text-muted">{list.length ? 'Nobody matches.' : 'Nobody has seen the popup yet. It shows after a design is ready, and once on the dashboard to people who made designs before.'}</p>}
+      <p className="mt-4 text-sm text-muted">Check the names of people who paid against your bKash statement.</p>
     </>
   );
 }

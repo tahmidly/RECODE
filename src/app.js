@@ -431,6 +431,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (req.method === 'GET' && part === 'users') return json(res, 200, store.admin.users().map(withOwner));
     if (req.method === 'GET' && part === 'designs') return json(res, 200, await Promise.all(store.admin.designs().map(designFacts)));
     if (req.method === 'GET' && part === 'subscriptions') return json(res, 200, store.admin.subscriptions());
+    if (req.method === 'GET' && part === 'speed') return json(res, 200, store.admin.speeds());
     if (req.method === 'POST' && part === 'users') {
       const person = store.admin.user(id || '');
       if (!person) throw refuse(404, 'That person was not found.');

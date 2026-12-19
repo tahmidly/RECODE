@@ -399,6 +399,17 @@ export function openStore(file, now = Date.now) {
       user: id => people('WHERE u.id = ?', id)[0] || null,
       designs: (limit = 600) => all(`SELECT d.name, d.owner, d.created, d.deleted, u.name AS ownerName, u.email AS ownerEmail FROM designs d LEFT JOIN users u ON u.id = d.owner
         WHERE d.name IS NOT NULL AND d.name NOT LIKE 'gone:%' ORDER BY d.created DESC LIMIT ?`, limit),
+      // Everyone who saw the Speed popup, with what they chose and when, newest first.
+      speeds: () => {
+        const people = new Map(), person = r => people.get(r.who) || people.set(r.who, { id: r.who, name: r.name, email: r.email, image: r.image || '', paid: [] }).get(r.who);
+        for (const r of all(`SELECT e.who, e.detail, max(e.created) t, u.name, u.email, u.image FROM events e LEFT JOIN users u ON u.id = e.who WHERE e.kind = 'tip' AND e.who IS NOT NULL GROUP BY e.who, e.detail`)) person(r)[r.detail] = r.t;
+        for (const r of all(`SELECT e.who, e.created, e.url design, e.detail, u.name, u.email, u.image FROM events e LEFT JOIN users u ON u.id = e.who WHERE e.kind = 'speed' ORDER BY e.created DESC`)) {
+          let d = {}; try { d = JSON.parse(r.detail); } catch { /* old row */ }
+          person(r).paid.push({ created: r.created, gave: d.name, design: r.design });
+        }
+        const gifts = new Map(all("SELECT owner, sum(amount) n FROM credits WHERE reason = 'speed' GROUP BY owner").map(g => [g.owner, g.n]));
+        return [...people.values()].map(p => ({ ...p, gift: gifts.get(p.id) || 0, last: Math.max(p.shown || 0, p.later || 0, p.send || 0, p.close || 0, p.paid[0]?.created || 0) })).sort((a, b) => b.last - a.last);
+      },
       subscriptions: () => all(`SELECT p.id, p.owner, p.plan, p.amount, p.given, p.trx_id AS trx, p.created, p.starts, p.ends, u.name, u.email, u.image
         FROM payments p LEFT JOIN users u ON u.id = p.owner WHERE p.status = 'paid' ORDER BY p.ends DESC LIMIT 300`).map(p => ({ ...p, active: p.starts <= now() && p.ends > now(), waiting: p.starts > now() })),
       // Everything one person did, for their page in the admin panel.
