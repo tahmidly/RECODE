@@ -434,6 +434,20 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
   async function adminApi(req, res, who, [part, id, action]) {
     if (!who.panel) throw refuse(404, 'Not found');
+    // A build that failed on our side, started again for its owner. It goes in the normal line and counts like their own build.
+    if (req.method === 'POST' && part === 'retry') {
+      const body = await readJson(req), user = store.admin.user(String(body.owner || '')), target = readUrl(body.url);
+      if (!user) throw refuse(404, 'That person was not found.');
+      if (!local) await checkPublic(target);
+      const owner = { id: user.id, user, admin: false };
+      const place = store.reserve(owner);
+      if (!place) throw refuse(402, 'They have no designs left this month.');
+      store.event('retry', owner.id, target.href);
+      const job = startJob(async (log, show, signal, skipper) => {
+        try { const r = await convert(target.href, log, show, signal, {}, skipper); store.finish(place, r.name); return describe(owner, r); } catch (e) { store.release(place); throw e; }
+      }, 'convert', { owner: owner.id, url: target.href, options: {}, priority: true, onCancel: () => store.release(place) });
+      return json(res, 202, { job });
+    }
     if (req.method === 'GET' && part === 'overview') {
       const users = store.admin.users();
       const building = [...jobs.values()].filter(j => j.url && !j.done).map(j => ({ url: j.url, seconds: j.since ? Math.round((Date.now() - j.since) / 1000) : null, queue: j.since ? null : j.queue ?? null, log: j.since ? j.log.filter(e => e.type === 'log').map(e => e.text).slice(-120) : [], off: j.off || [], owner: store.admin.user(j.owner || '')?.name || 'Guest' }));

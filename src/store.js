@@ -556,7 +556,8 @@ export function openStore(file, now = Date.now) {
           failed: count('failed'), cancelled: count('cancelled'),
           recordedFrom: one("SELECT min(t) t FROM (SELECT min(created) t FROM events UNION ALL SELECT min(first) FROM visits)").t,
           days: Object.values(days).sort((a, b) => (a.day < b.day ? 1 : -1)),
-          failures: all(`SELECT e.created, e.url, e.detail, u.name, u.email FROM events e LEFT JOIN users u ON u.id = e.who WHERE e.kind = 'failed' AND e.created >= ? ORDER BY e.created DESC LIMIT 50`, since),
+          // retried: the owner's build of this address was started again from the admin panel after it failed
+          failures: all(`SELECT e.created, e.url, e.detail, e.who AS owner, u.name, u.email, EXISTS (SELECT 1 FROM events r WHERE r.kind = 'retry' AND r.who = e.who AND r.url = e.url AND r.created >= e.created) AS retried FROM events e LEFT JOIN users u ON u.id = e.who WHERE e.kind = 'failed' AND e.created >= ? ORDER BY e.created DESC LIMIT 50`, since),
           tips: Object.fromEntries(['shown', 'later', 'send', 'copy', 'close'].map(k => [k, one("SELECT count(*) n FROM events WHERE kind = 'tip' AND detail = ? AND created >= ?", k, since).n])),
           speeds: all(`SELECT e.created, e.url design, e.detail, u.name, u.email FROM events e LEFT JOIN users u ON u.id = e.who WHERE e.kind = 'speed' AND e.created >= ? ORDER BY e.created DESC LIMIT 100`, since)
             .map(({ detail, ...r }) => { let d = {}; try { d = JSON.parse(detail); } catch { /* old row */ } return { ...r, gave: d.name }; }),

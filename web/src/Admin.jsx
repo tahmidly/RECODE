@@ -322,6 +322,7 @@ function Report({ r, period, setPeriod }) {
                 <p className="flex flex-wrap justify-between gap-x-4"><a href={f.url} target="_blank" rel="noreferrer" translate="no" className="min-w-0 truncate font-medium hover:text-green">{f.url.replace(/^https?:\/\//, '')}</a><span className="text-muted">{when(f.created)}</span></p>
                 <p translate="no" className="mt-1 text-muted">{f.name ? `${f.name} (${f.email})` : 'Guest'}</p>
                 <p className="mt-1 break-words text-destructive">{f.detail}</p>
+                {f.owner && <Retry f={f} />}
               </li>
             ))}
           </ul>
@@ -329,6 +330,19 @@ function Report({ r, period, setPeriod }) {
       </section>
     </div>
   );
+}
+
+// Starts a failed build again for its owner, when the fault was ours (a busy server, a time limit)
+function Retry({ f }) {
+  const [state, setState] = useState(f.retried ? 'Started again' : '');
+  async function go() {
+    setState('Starting...');
+    const res = await fetch('/api/admin/retry', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ owner: f.owner, url: f.url }) });
+    const b = await res.json().catch(() => ({}));
+    setState(res.ok ? 'Started again' : b.error || 'Did not start');
+  }
+  return state ? <p className="mt-2 text-xs text-muted">{state}</p>
+    : <button type="button" onClick={go} className="mt-2 rounded-lg border border-line px-3 py-1 text-xs hover:border-green/60 hover:text-green">Retry for them</button>;
 }
 
 // What people chose in the Speed popup after a build, and the transactions they sent
