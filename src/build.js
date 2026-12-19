@@ -46,5 +46,5 @@ function apart(task, args, { log = () => {}, show = () => {}, signal, skipper } 
   });
 }
 // skipper: an EventTarget. A 'skip' event with a list of steps in its detail leaves those steps out from then on.
-export const convert = (url, log, show, signal, options, skipper) => apart('convert', [url, options], { log, show, signal, skipper });
+export const convert = (url, log, show, signal, options, skipper, source) => apart('convert', [url, options, source], { log, show, signal, skipper });
 export const recheck = name => apart('recheck', [name]);

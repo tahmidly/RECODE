@@ -10,6 +10,8 @@ import { captureScenes } from './scenes.js';
 import { clearPopups } from './popups.js';
 import { captureHovers, findMouseVars, captureScrub, captureFollowers, captureToTop, captureDismiss } from './hover.js';
 import { captureLoops, captureMotion, watchText } from './loops.js';
+import { serveSnapshot } from './browsercopy.js';
+import fs from 'node:fs/promises';
 import { remember, relabel, volatile, readWidth, findRanges, mergeWidths } from './widths.js';
 
 export const WIDTHS = [1440, 1920, 768, 390];
@@ -123,21 +125,23 @@ async function pictureOf(page, id, target = `[data-rc-id="${id}"]`) {
 // A page that reloads or moves itself while it is read (a late redirect, a reload after a setting) is read again once.
 const MOVED = /Execution context was destroyed|Cannot find context with specified id|frame was detached|navigat/i;
 
-export async function capture(browser, url, log, show = () => {}, want = () => true, tries = 2) {
+// source: { file, allowPrivate }. The page was copied from the person's own browser: it is read from that file and the live address is never opened.
+export async function capture(browser, url, log, show = () => {}, want = () => true, tries = 2, source = null) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true, serviceWorkers: 'block' });
   try {
-    return await run(context, url, log, show, want);
+    return await run(context, url, log, show, want, source);
   } catch (e) {
     await context.close();
     if (tries > 1 && MOVED.test(e.message) && want()) {
       log('The page reloaded itself while it was read. Reading it again');
-      return capture(browser, url, log, show, want, tries - 1);
+      return capture(browser, url, log, show, want, tries - 1, source);
     }
     throw friendly(e);
   }
 }
 
-async function run(context, url, log, show, want) {
+async function run(context, url, log, show, want, source) {
+  const publicHost = source && await serveSnapshot(context, url, await fs.readFile(source.file, 'utf8'), source);
   const page = await context.newPage();
   const files = new Map(), pending = [];
   page.on('response', r => {
@@ -150,7 +154,7 @@ async function run(context, url, log, show, want) {
   page.on('requestfailed', r => { if (r.resourceType() === 'script' && own(r.url())) broken.add(r.url()); });
   page.on('response', r => { if (r.request().resourceType() === 'script' && r.status() >= 400 && own(r.url())) broken.add(r.url()); });
 
-  log('Opening the page in Chrome');
+  log(source ? 'Opening the page you copied' : 'Opening the page in Chrome');
   // Some sites drop a connection now and then. Up to two more tries save the whole build.
   const DROPPED = /net::ERR_(TIMED_OUT|CONNECTION_(RESET|CLOSED|TIMED_OUT)|EMPTY_RESPONSE|NETWORK_CHANGED)|chrome-error:/;
   const open = async (tries = 3) => {
@@ -169,7 +173,8 @@ async function run(context, url, log, show, want) {
   const blocked = async () => {
     const [title, text] = await Promise.all([page.title().catch(() => ''), page.evaluate(() => (document.body?.innerText || '').slice(0, 2000)).catch(() => '')]);
     const by = blockedBy({ status: res?.status() ?? 200, headers: res?.headers() ?? {}, title, text });
-    if (by) throw Object.assign(new Error(`This site doesn't let RECODE in. Try another site. (${by})`), { blocked: true });
+    // A copy from the person's browser says nothing about what RECODE's server would meet, so the site is not marked.
+    if (by) throw Object.assign(new Error(source ? 'The page you copied is a check page, not the real page. Open the real page first, then copy it again.' : `This site doesn't let RECODE in. Try another site. (${by})`), source ? {} : { blocked: true });
   };
   // The load event never comes on pages with endless ads or long-polling. It gets 20 seconds, then the build goes on if the page has content.
   const loaded = await page.waitForLoadState('load', { timeout: 20000 }).then(() => true, () => false);
@@ -288,6 +293,11 @@ async function run(context, url, log, show, want) {
   });
   await inlineSprites(page);
   await Promise.all(pending);
+  // A copy from the person's browser can lose pictures the server could not fetch. They are counted, so a high score never hides it.
+  const lost = source ? await page.evaluate(() => {
+    const shown = [...document.images].filter(i => { const r = i.getBoundingClientRect(), c = getComputedStyle(i); return r.width >= 4 && r.height >= 4 && c.visibility !== 'hidden' && c.display !== 'none'; });
+    return { total: shown.length, failed: shown.filter(i => !(i.complete && i.naturalWidth > 0)).length };
+  }).catch(() => null) : null;
   const css = Object.fromEntries([...files].filter(([, f]) => /css/.test(f.type)).map(([u, f]) => [u, f.body.toString('utf8')]));
   await page.evaluate(c => { window.__recodeCss = c; }, css);
 
@@ -404,6 +414,7 @@ async function run(context, url, log, show, want) {
     if (files.has(u)) return files.get(u);
     const video = tries > 1;
     try {
+      if (publicHost && !await publicHost(new URL(u).hostname)) return null;
       const r = await context.request.get(u, { timeout: video ? 60000 : 15000, headers: { referer: data.url } });
       if (!r.ok()) return tries > 1 ? data.fetchFile(u, tries - 1) : null;
       const f = { body: await r.body(), type: r.headers()['content-type'] || '' };
@@ -411,6 +422,8 @@ async function run(context, url, log, show, want) {
       return f;
     } catch { return tries > 1 ? data.fetchFile(u, tries - 1) : null; }
   };
+  if (source) data.source = 'browser';
+  if (lost?.total && lost.failed / lost.total > 0.1) data.missingImages = lost.failed;
   data.close = () => context.close();
   unmark(data);
   return data;

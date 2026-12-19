@@ -73,7 +73,8 @@ async function freeFolder(url) {
 
 // show(picture, label, width) gets a picture of the page whenever there is a new one.
 // options: what to leave out (options.js). skipped: a set of steps that can grow while this runs.
-export async function convert(url, log = () => {}, show = () => {}, signal = null, options = {}, skipped = new Set()) {
+// source: a page copied in the person's own browser (see browsercopy.js). The address is then only its name.
+export async function convert(url, log = () => {}, show = () => {}, signal = null, options = {}, skipped = new Set(), source = null) {
   const keep = readOptions(options), want = part => keep[part] && !skipped.has(part), check = () => want('check');
   const started = Date.now(), browser = await launch();
   let data;
@@ -82,7 +83,7 @@ export async function convert(url, log = () => {}, show = () => {}, signal = nul
   signal?.addEventListener('abort', stop, { once: true });
   try {
     signal?.throwIfAborted();
-    data = await capture(browser, url, log, show, want);
+    data = await capture(browser, url, log, show, want, 2, source);
     leaveOut(data, keep);
     const model = await prepare(data, log);
     await data.close(); // the original is not needed any more
@@ -145,7 +146,7 @@ export async function convert(url, log = () => {}, show = () => {}, signal = nul
       await fs.mkdir(path.dirname(to), { recursive: true });
       await fs.writeFile(to, a.body);
     }
-    const meta = await writeReport(dir, { name, url: data.url, title: model.title, ...(data.popups?.length ? { popups: data.popups } : {}), seconds: Math.round((Date.now() - started) / 1000), widths }, best, data.shots, scroll, picture);
+    const meta = await writeReport(dir, { name, url: data.url, title: model.title, ...(data.popups?.length ? { popups: data.popups } : {}), seconds: Math.round((Date.now() - started) / 1000), widths, ...(data.source && { source: data.source }), ...(data.missingImages && { missingImages: data.missingImages }) }, best, data.shots, scroll, picture);
     return meta;
   } finally {
     signal?.removeEventListener('abort', stop);

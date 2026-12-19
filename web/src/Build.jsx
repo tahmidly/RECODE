@@ -7,6 +7,7 @@ import { asIs, box, button, Formats, shortPath, Waiting } from './ui.jsx';
 import { LiveBuild, PageList, partDone, Scores, widthsOf } from './Building.jsx';
 import Compare from './Compare.jsx';
 import NewBuild from './NewBuild.jsx';
+import BrowserCopy, { BrowserCopyDialog } from './BrowserCopy.jsx';
 import { AfterBuild, FeedbackDialog } from './Feedback.jsx';
 import ShareDialog from './Share.jsx';
 
@@ -84,7 +85,7 @@ function BuildSite({ site, cancel, reload }) {
 }
 
 function Ready({ me, page, site, download, onAgain, go, reward, onShare, onSpeed, speedOpen, speedSeen }) {
-  const [formats, setFormats] = useState(null);
+  const [formats, setFormats] = useState(null), [own, setOwn] = useState(false);
   const done = site ? site.pages.filter(p => p.name).length : 1, total = site ? site.pages.length : 1;
   const heading = !site ? 'Your page is ready' : done === total ? 'Your website is ready' : done ? `${done} of ${total} pages are ready` : 'No page could be built';
   return (
@@ -100,6 +101,9 @@ function Ready({ me, page, site, download, onAgain, go, reward, onShare, onSpeed
       {done > 0 && <AfterBuild key={page?.name || site.id} me={me} design={page?.name || site.pages.find(p => p.name)?.name} go={go} reward={reward} onShare={page && onShare} onSpeed={onSpeed} speedOpen={speedOpen} speedSeen={speedSeen} />}
       {page && <Compare page={page} className="aspect-[16/9] max-sm:aspect-[4/5]" />}
       {page && (widthsOf(page).length ? <Scores list={widthsOf(page)} className="mt-5" /> : <p className="mt-4 text-sm text-muted">Not compared yet. Choose Measure in the studio to get a score.</p>)}
+      {page?.missingImages > 0 && <p role="status" className="mt-4 text-sm text-muted">Some pictures could not be copied.</p>}
+      {page && <button onClick={() => setOwn(true)} className="mt-4 block text-sm text-muted underline hover:text-ink">Not right? Copy it from your own browser</button>}
+      <BrowserCopyDialog open={own} onClose={() => setOwn(false)} />
       {site && (total > 1 || done < total) && <div className={cn(box, 'mt-6 overflow-hidden')}><PageList site={site} /></div>}
       <Formats at={formats} onPick={download} onClose={() => setFormats(null)} />
     </section>
@@ -128,8 +132,9 @@ export default function Build({ me, sites, projects, reload, download, downloadS
   const [found, setFound] = useState(null), [line, setLine] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [page, setPage] = useState(null), [ready, setReady] = useState(null), [last, setLast] = useState(null), [sharing, setSharing] = useState(null), seen = useRef(new Set());
   // A build that failed: its address and message go with "Tell us about it"
-  const [failure, setFailure] = useState(null), [telling, setTelling] = useState(null);
-  const fail = (e, premium, url) => { setFailure(null); if (e.reason) return setGate({ reason: e.reason, text: e.message, premium }); if (e.cancelled) return; setError(e.message); if (url && !e.lost) setFailure({ url, text: e.message }); };
+  const [failure, setFailure] = useState(null), [telling, setTelling] = useState(null), [copyOwn, setCopyOwn] = useState(false);
+  // 'blocked': the site refuses RECODE's server or wants a sign-in. The person can copy the page from their own browser instead.
+  const fail = (e, premium, url) => { setFailure(null); setCopyOwn(false); if (e.reason && e.reason !== 'blocked') return setGate({ reason: e.reason, text: e.message, premium }); if (e.cancelled) return; setError(e.message); setCopyOwn(e.reason === 'blocked' || e.help === 'browser'); if (url && !e.lost) setFailure({ url, text: e.message }); };
   const current = sites.find(running), finished = !current && sites.find(s => s.id === last);
   useEffect(() => { if (current) setLast(current.id); }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -141,7 +146,7 @@ export default function Build({ me, sites, projects, reload, download, downloadS
     setPage(null);
   }
   async function buildPage(url) {
-    setError('');
+    setError(''); setCopyOwn(false);
     try { const going = follow(await startJob('/api/convert', { url, options: savedOptions() }), url); reload().catch(() => {}); await going; } catch (e) { if (e.reason) sessionStorage.setItem('recode-url', url); fail(e, false, url); } // goes on by itself after paying
   }
   // A build that was started in another tab, or before a reload
@@ -182,12 +187,13 @@ export default function Build({ me, sites, projects, reload, download, downloadS
     <div>
       {step !== 'form' && <Steps names={path} now={{ page: 1, look: 0, choose: 1, site: 2, ready: path.length - 1 }[step]} />}
       {error && <p role="alert" className="mb-5 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}{failure && <> <button onClick={() => setTelling(failure)} className="ml-1 text-muted underline hover:text-ink">Tell us about it</button></>}</p>}
+      {error && copyOwn && step === 'form' && <BrowserCopy />}
       {step === 'form' && <NewBuild me={me} onSite={look} onPage={buildPage} plans={() => go('plans')} invite={() => go('invite')} first={!projects?.length} />}
       {step === 'look' && <div className={box}><Waiting text={line} /></div>}
       {step === 'choose' && <Choose key={found.url} found={found} busy={busy} onBuild={buildSite} onCancel={close} />}
       {step === 'page' && <Progress title={host(page.url)} done={partDone(page.log, page.off) * 100} cancel={() => cancelJob(page.id).catch(fail)}><LiveBuild key={page.id} {...page} address={`/api/jobs/${page.id}`} /></Progress>}
       {step === 'site' && <BuildSite site={current} cancel={cancelSite} reload={reload} />}
-      {step === 'ready' && <Ready me={me} onSpeed={onSpeed} speedOpen={speedOpen} speedSeen={speedSeen} page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} go={go} reward={me.invite?.reward} onShare={me.user?.email ? () => setSharing(projects.find(p => p.name === result.name) || result) : undefined} />}
+      {step === 'ready' && <Ready me={me} onSpeed={onSpeed} speedOpen={speedOpen} speedSeen={speedSeen} page={result} site={ready ? null : finished} download={format => (ready ? download(ready, format) : downloadSite(finished))} onAgain={() => { setReady(null); setLast(null); }} go={go} reward={me.invite?.reward} onShare={me.user?.email && result.source !== 'browser' ? () => setSharing(projects.find(p => p.name === result.name) || result) : undefined} />}
       <ShareDialog page={sharing} onChange={reload} onClose={() => setSharing(null)} />
       {step === 'form' && <Recent projects={projects} go={go} />}
       <FeedbackDialog failure={telling} onClose={() => setTelling(null)} />

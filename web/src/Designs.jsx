@@ -203,7 +203,7 @@ export default function Designs({ me, projects, sites, reload, setGate, download
           <button onClick={() => setNaming(m)}><TextCursorInput aria-hidden="true" />Rename</button>
           {menu.ready > 0 && <button onClick={() => (m.site ? downloadSite(m.site) : download(m.page) && setFormats({ at: menu.at, page: m.page }))} aria-haspopup={m.site ? undefined : 'menu'}><Download aria-hidden="true" />Download ZIP</button>}
           {m.site && menu.ready < menu.total && me.sites && <button onClick={() => act(() => post(`${path(m)}/continue`))}><RotateCw aria-hidden="true" />Build the missing pages</button>}
-          {m.page && me.user?.email && <button onClick={() => setSharing(m.page)}><Share2 aria-hidden="true" />Share</button>}
+          {m.page && me.user?.email && m.page.source !== 'browser' && <button onClick={() => setSharing(m.page)}><Share2 aria-hidden="true" />Share</button>}
           <button onClick={() => again(m)}><RefreshCw aria-hidden="true" />Build again</button>
           <a href={m.url} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Open the original</a>
           <hr />

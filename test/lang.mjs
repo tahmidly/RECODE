@@ -8,7 +8,7 @@ new Function('window', dictionary)(window);
 const { words, patterns } = window.recodeBangla, has = t => Object.hasOwn(words, t) || patterns.some(([test]) => test.test(t));
 
 // Texts that stay as they are: brand names, code in the drawings, and errors only the owner of the server can see
-const SAME = new Set(`RECODE|Vercel|Cloudflare|DDoS-Guard|Imperva|PerimeterX|DataDome|HTML|CSS|ZIP|bKash|example.com|example|index.html|style.css|https://yourwebsite.com|01XXXXXXXXX|H|woff2|WordPress|Framer|Tailwind|Tailwind CSS|Shopify|Bootstrap|React|Webflow|Next.js|Vue|Angular|Svelte|Laravel|Astro|Wix|Elementor|BKASH_MODE must be sandbox or live|bKash did not accept the merchant keys|This one was already checked.|Write a reply first.|This kind of PNG is not supported|The build failed|The picture worker stopped|The picture could not be made|Guest|bKash answered 3|bKash could not start the payment`.split('|'));
+const SAME = new Set(`RECODE|RECODE Copy|Vercel|Cloudflare|DDoS-Guard|Imperva|PerimeterX|DataDome|HTML|CSS|ZIP|bKash|example.com|example|index.html|style.css|https://yourwebsite.com|01XXXXXXXXX|H|woff2|WordPress|Framer|Tailwind|Tailwind CSS|Shopify|Bootstrap|React|Webflow|Next.js|Vue|Angular|Svelte|Laravel|Astro|Wix|Elementor|BKASH_MODE must be sandbox or live|bKash did not accept the merchant keys|This one was already checked.|Write a reply first.|This kind of PNG is not supported|The build failed|The picture worker stopped|The picture could not be made|Guest|bKash answered 3|bKash could not start the payment`.split('|'));
 const CODE = /^[^A-Za-z]*$|^https?:|^[.#{};]|^[\w-]+: .*;$|^(var|rgb|color|padding|border-radius|--)|^[\d.]+(px|%|rem)$/;
 
 const found = new Map(); // text -> where
@@ -37,7 +37,7 @@ function script(file) {
     else if (n.type === 'JSXExpressionContainer' && up.at(-1).type !== 'JSXAttribute') put(text(n.expression, src));
     else if (n.type === 'JSXAttribute' && PROPS.includes(n.name.name) && n.value) put(n.value.type === 'Literal' ? [n.value.value] : text(n.value.expression, src));
     else if (n.type === 'Property' && ['text', 'textContent', 'error'].includes(n.key.name)) put(text(n.value, src));
-    else if (n.type === 'CallExpression' || n.type === 'NewExpression') { const name = n.callee.object?.name === 'console' ? '' : n.callee.name || n.callee.property?.name; if (SAYS.includes(name)) put(n.arguments.flatMap(a => text(a, src)).filter(s => !/^(signin|upgrade)$/.test(s))); }
+    else if (n.type === 'CallExpression' || n.type === 'NewExpression') { const name = n.callee.object?.name === 'console' ? '' : n.callee.name || n.callee.property?.name; if (SAYS.includes(name)) put(n.arguments.flatMap(a => text(a, src)).filter(s => !/^(signin|upgrade|blocked)$/.test(s))); }
     // Lists of names: const PLANS = [['free', 'Free', ...]] and const STATUS = { waiting: 'Waiting' }
     else if (n.type === 'VariableDeclarator' && /^[A-Z_]{3,}$/.test(n.id.name || '') && n.init) visit(n.init, l => { if (l.type === 'Literal' && typeof l.value === 'string' && /^([A-Z1-9][\w ,.'-]*|[A-Z].*[.?])$/.test(l.value)) add(l.value, where); });
   });

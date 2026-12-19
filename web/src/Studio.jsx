@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Braces, ChevronDown, CodeXml, Contrast, Download, Globe, Laptop, Lock, Monitor, Plus, RefreshCw, Save, Share2, Smartphone, Sparkles, Tablet } from 'lucide-react';
+import { Braces, ChevronDown, CodeXml, Contrast, Download, Globe, Laptop, Lock, Monitor, Plus, RefreshCw, Save, Bookmark, Share2, Smartphone, Sparkles, Tablet } from 'lucide-react';
 import { motion } from 'motion/react';
 import CodeMirror from 'codemirror';
 import 'codemirror/lib/codemirror.css';
@@ -17,6 +17,7 @@ import { fromPage, getConfig, getMe } from '@/lib/account';
 import { useMotionChoice } from '@/lib/motion';
 import Brand from './Brand.jsx';
 import ShareDialog from './Share.jsx';
+import { BrowserCopyDialog } from './BrowserCopy.jsx';
 import Tip from './Tip.jsx';
 import { AccountMenu, button, Formats, Gate, GateText, Waiting, zipUrl } from './ui.jsx';
 
@@ -105,7 +106,7 @@ function Preview({ project, docs, version, width, view }) {
 export default function Studio() {
   const { moving } = useMotionChoice();
   const [projects, setProjects] = useState([]), [project, setProject] = useState(null), [docs, setDocs] = useState(null);
-  const [busy, setBusy] = useState(false), [note, setNote] = useState(null), [ask, setAsk] = useState(null); // ask: the Speed popup after a download
+  const [busy, setBusy] = useState(false), [note, setNote] = useState(null), [ask, setAsk] = useState(null), [own, setOwn] = useState(false); // ask: the Speed popup after a download
   const [width, setWidth] = useState(1440), [view, setView] = useState('rebuilt'), [file, setFile] = useState('html');
   const [version, setVersion] = useState(0), [dirty, setDirty] = useState(false);
   const [me, setMe] = useState(null), [local, setLocal] = useState(false), [gate, setGate] = useState(null), [failed, setFailed] = useState(false), [formats, setFormats] = useState(null), [sharing, setSharing] = useState(false);
@@ -199,7 +200,8 @@ export default function Studio() {
             <a href="/account" aria-label="New build" title="New build" className={cn(button, 'w-10 justify-center px-0')}><Plus aria-hidden="true" /></a>
             {!project.locked && <button className={cn(button, 'max-sm:w-10 max-sm:justify-center max-sm:px-0')} disabled={busy} onClick={measure} aria-label="Measure" title="Compare with the original again"><RefreshCw className={busy ? 'animate-spin' : ''} aria-hidden="true" /><span className="max-sm:hidden">Measure</span></button>}
             {!project.locked && <button className={cn(button, dirty && 'border-green text-green hover:border-green', 'max-sm:w-10 max-sm:justify-center max-sm:px-0')} disabled={!dirty} onClick={save} aria-label="Save"><Save aria-hidden="true" /><span className="max-sm:hidden">Save</span></button>}
-            {!project.locked && !local && <button className={cn(button, 'max-sm:w-10 max-sm:justify-center max-sm:px-0')} onClick={() => setSharing(true)} aria-label="Share" title="Share a before and after page"><Share2 aria-hidden="true" /><span className="max-sm:hidden">Share</span></button>}
+            {!project.locked && <button className={cn(button, 'max-sm:w-10 max-sm:justify-center max-sm:px-0')} onClick={() => setOwn(true)} aria-label="Not right? Copy it from your own browser" title="Not right? Copy it from your own browser"><Bookmark aria-hidden="true" /></button>}
+            {!project.locked && !local && project.source !== 'browser' && <button className={cn(button, 'max-sm:w-10 max-sm:justify-center max-sm:px-0')} onClick={() => setSharing(true)} aria-label="Share" title="Share a before and after page"><Share2 aria-hidden="true" /><span className="max-sm:hidden">Share</span></button>}
             <button className="btn-green inline-flex h-10 items-center gap-3 rounded-xl py-1 pr-1 pl-4 text-sm font-medium" onClick={chooseFormat} aria-haspopup={project.locked ? 'dialog' : 'menu'} aria-expanded={!!formats}>
               ZIP{!project.locked && <ChevronDown className={`-ml-1.5 size-4 transition-transform ${formats ? 'rotate-180' : ''}`} aria-hidden="true" />}<span className="grid size-8 place-items-center rounded-lg bg-night text-green">{project.locked ? <Lock className="size-4" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}</span>
             </button>
@@ -211,6 +213,7 @@ export default function Studio() {
       </header>
       <Tip ask={ask} />
       <ShareDialog page={sharing ? project : null} onClose={() => setSharing(false)} />
+      <BrowserCopyDialog open={own} onClose={() => setOwn(false)} />
       {note && <p role={note.error ? 'alert' : 'status'} className={`border-b border-line px-5 py-2.5 text-sm ${note.error ? 'bg-destructive/10 text-destructive' : 'bg-ground'}`}>{note.text}</p>}
 
       {!ready && !failed && <main className="grid flex-1 place-items-center"><Waiting text="Opening the design" /></main>}

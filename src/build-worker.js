@@ -10,7 +10,7 @@ process.on('message', async m => {
   if (m.stop) return stop.abort();
   if (m.skip) return m.skip.forEach(s => skipped.add(s));
   let answer;
-  try { answer = { result: m.task === 'recheck' ? await recheck(...m.args) : await convert(m.args[0], log => send({ log }), (...picture) => send({ picture }), stop.signal, m.args[1], skipped) }; }
+  try { answer = { result: m.task === 'recheck' ? await recheck(...m.args) : await convert(m.args[0], log => send({ log }), (...picture) => send({ picture }), stop.signal, m.args[1], skipped, m.args[2]) }; }
   catch (e) { answer = { error: e.message || 'The build failed' }; }
   await send(answer); process.exit();
 });

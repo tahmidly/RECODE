@@ -19,6 +19,7 @@
     "test:blocked": "node test/blocked.mjs",
     "test:failfast": "node test/failfast.mjs",
     "test:guard": "node test/guard.mjs",
+    "test:browsercopy": "node test/browsercopy.mjs",
     "lint": "node web/node_modules/oxlint/bin/oxlint",
     "test:lang": "node test/lang.mjs",
     "test:feedback": "node test/feedback.mjs",

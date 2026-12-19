@@ -31,7 +31,7 @@ export function followJob(job, onLog, onPicture, onQueue, onOff) {
       if (m.type === 'queue') return onQueue?.(m.queue);
       if (m.type === 'off') return onOff?.(m.off);
       events.close(); clearTimeout(away);
-      if (m.type === 'done') resolve(m.result); else reject(Object.assign(new Error(m.text), { cancelled: m.cancelled }));
+      if (m.type === 'done') resolve(m.result); else reject(Object.assign(new Error(m.text), { cancelled: m.cancelled, help: m.help }));
     };
     // The browser reconnects by itself after a dropped connection. Give up only when it cannot
     // (the job is gone) or when RECODE stays out of reach for a minute.

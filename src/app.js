@@ -3,11 +3,10 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 import { createQueue } from './queue.js';
 import { createLimit } from './limit.js';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { lookup } from 'node:dns/promises';
-import { BlockList, isIPv6 } from 'node:net';
 import { zip } from 'fflate';
 import { mime } from './pipeline.js';
 import { PAID, FREE, SITE_PAGES, REFER } from './plans.js';
@@ -17,13 +16,15 @@ import { cover } from './cover.js';
 import { fillPage, shareImages, shareSize } from './share.js';
 import { createStatic } from './static.js';
 import { cleanBlocked } from './blocked.js';
+import { reach } from './netguard.js';
+import { cleanSnapshot, MAX_SNAPSHOT } from './browsercopy.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
 const sendPublic = createStatic(PUBLIC);
 const EDITABLE = { html: 'index.html', css: 'css/style.css' };
 const INVITE_TEXT = 'Paste any website link, get clean HTML and CSS or Next.js + Tailwind. Sign in with Google to claim them.';
 const TRASH_DAYS = 30; // how long a deleted design can be restored
-const APP_PAGES = ['studio', 'account', 'sign-in', 'admin'];
+const APP_PAGES = ['studio', 'account', 'sign-in', 'admin', 'capture'];
 const inside = (base, rel) => { const p = path.resolve(base, '.' + path.sep + rel); return p.startsWith(base + path.sep) ? p : null; };
 const finite = n => (Number.isFinite(n) ? n : null); // JSON has no Infinity: null means no limit
 const refuse = (code, error, reason) => Object.assign(new Error(error), { status: code, reason });
@@ -39,17 +40,14 @@ function clientIp(req) {
 }
 // Generous: a real person never meets these. Each is { burst, perMinute }, kept per signed-in person or per address.
 // ref and auth are kept per address, and in Bangladesh thousands of mobile users share one (carrier NAT), so those two are high.
-const LIMITS = { build: [10, 10], scan: [6, 6], share: [20, 20], feedback: [10, 10], ref: [300, 300], auth: [120, 120] };
+const LIMITS = { build: [10, 10], scan: [6, 6], share: [20, 20], feedback: [10, 10], capture: [4, 4], ref: [300, 300], auth: [120, 120] };
 const TOO_MANY = 'Too many tries. Wait a moment and try again.';
 
-const closed = new BlockList();
-for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) closed.addSubnet(net, bits, 'ipv4');
-for (const [net, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) closed.addSubnet(net, bits, 'ipv6');
 // Visitors may only convert public websites, never machines on the server's own network.
 async function checkPublic(url) {
-  const found = await lookup(url.hostname.replace(/^\[|\]$/g, ''), { all: true }).catch(() => []);
-  if (!found.length) throw refuse(400, 'That website could not be found.');
-  if (found.some(a => closed.check(a.address, isIPv6(a.address) ? 'ipv6' : 'ipv4'))) throw refuse(400, 'Only public websites can be converted.');
+  const found = await reach(url.hostname);
+  if (found === 'none') throw refuse(400, 'That website could not be found.');
+  if (found === 'closed') throw refuse(400, 'Only public websites can be converted.');
 }
 
 async function readBody(req, limit = 20e6) {
@@ -135,7 +133,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   // A site that blocked RECODE in the last 24 hours is turned down at once, before a build or a place in the line is used. The owner can still try.
   function notBlocked(who, url) {
     const why = !who.admin && store.blockedReason(url.href || url);
-    if (why) throw refuse(422, why);
+    if (why) throw refuse(422, why, 'blocked'); // 'blocked': the dashboard offers the copy from the person's own browser
   }
   function mayBuild(who) {
     if (!who.all) slowDown('build', who.id);
@@ -152,17 +150,18 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
 
   // With an owner and an address the job is that person's running build: every tab can show it, and they can cancel it.
-  function startJob(work, line = 'convert', { owner, url, onCancel, options, priority } = {}) {
+  // browser: the page was copied in the person's own browser. It says nothing about what the server would meet, so the site is not marked blocked or open.
+  function startJob(work, line = 'convert', { owner, url, onCancel, options, priority, browser } = {}) {
     const id = randomUUID(), job = { id, log: [], done: null, clients: new Set(), owner, url, since: null, stop: new AbortController(), off: options && leftOut(options), skipper: new EventTarget() }, save = keep(job, `/api/jobs/${id}/picture`);
     jobs.set(id, job);
     job.skip = steps => { job.off = [...new Set([...job.off, ...steps])]; job.skipper.dispatchEvent(new CustomEvent('skip', { detail: steps })); emit({ type: 'off', off: job.off }); };
     const emit = e => { job.log.push(e); for (const c of job.clients) c.write(`id: ${job.log.length}\ndata: ${JSON.stringify(e)}\n\n`); };
-    const finish = e => { if (job.done) return; if (line === 'convert' && url && e.blocked) store.block(url, e.text); if (line === 'convert' && url && e.type === 'error') store.event(e.cancelled ? 'cancelled' : 'failed', owner, url, e.cancelled ? null : e.raw ? `${e.text} (${e.raw})` : e.text); delete e.raw; delete e.blocked; emit(e); job.done = true; job.body = null; job.failed = e.type === 'error'; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
+    const finish = e => { if (job.done) return; if (e.blocked) e.help = 'browser'; if (line === 'convert' && url && !browser && e.blocked) store.block(url, e.text); if (line === 'convert' && url && e.type === 'error') store.event(e.cancelled ? 'cancelled' : 'failed', owner, url, e.cancelled ? null : e.raw ? `${e.text} (${e.raw})` : e.text); delete e.raw; delete e.blocked; emit(e); job.done = true; job.body = null; job.failed = e.type === 'error'; for (const c of job.clients) c.end(); job.clients.clear(); setTimeout(() => jobs.delete(id), 600000).unref(); };
     if (job.off) emit({ type: 'off', off: job.off });
     let started = false; const { signal } = job.stop, cancelled = { type: 'error', text: 'Cancelled', cancelled: true };
     signal.addEventListener('abort', () => { if (!started) { onCancel?.(); finish(cancelled); lines[line].leave(turn); } });
     const turn = lines[line].add(() => { if (job.done) return; started = true; job.since = Date.now(); return work(text => emit({ type: 'log', text }), (...p) => emit({ type: 'picture', ...save(...p) }), signal, job.skipper); }, queue => { job.queue = queue; for (const c of job.clients) c.write(`data: ${JSON.stringify({ type: 'queue', queue })}\n\n`); }, { priority });
-    turn.result.then(result => (line === 'convert' && url && store.unblock(url), finish({ type: 'done', result })), e => finish(signal.aborted ? cancelled : { type: 'error', text: e.message.split('\n')[0], raw: e.raw, blocked: e.blocked }));
+    turn.result.then(result => (line === 'convert' && url && !browser && store.unblock(url), finish({ type: 'done', result })), e => finish(signal.aborted ? cancelled : { type: 'error', text: e.message.split('\n')[0], raw: e.raw, blocked: e.blocked }));
     return id;
   }
   const running = who => [...jobs.values()].findLast(j => j.url && !j.done && j.owner === who.id);
@@ -570,6 +569,23 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (what === 'site') return await siteApi(req, res, who, [name, which]);
     if (what === 'projects') return json(res, 200, await listProjects(who));
     if (what === 'admin') return await adminApi(req, res, who, [name, which, extra]);
+    // A page copied in the person's own browser (the RECODE Copy bookmark). It counts as one design, like any build.
+    if (what === 'capture' && req.method === 'POST') {
+      if (!who.user) throw refuse(401, 'Sign in with Google to build a page.', 'signin');
+      slowDown('capture', who.id);
+      mayBuild(who);
+      if (Number(req.headers['content-length']) > MAX_SNAPSHOT) throw refuse(413, 'This page is too big to copy this way.');
+      const snap = cleanSnapshot(await readBody(req, MAX_SNAPSHOT));
+      const place = store.reserve(who);
+      if (!place) throw refuse(402, store.allowance(who).plan === FREE ? 'You have used your free designs for this month.' : 'You have used all the designs in your plan for this month.', 'upgrade');
+      let tmp;
+      try { tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'recode-copy-')); await fs.writeFile(path.join(tmp, 'page.html'), snap.html); } catch (e) { store.release(place); if (tmp) fs.rm(tmp, { recursive: true, force: true }).catch(() => {}); throw e; }
+      const file = path.join(tmp, 'page.html'), erase = () => fs.rm(tmp, { recursive: true, force: true }).catch(() => {});
+      store.event('browser-copy', who.id, snap.url);
+      return json(res, 202, { job: startJob(async (log, show, signal, skipper) => {
+        try { const r = await convert(snap.url, log, show, signal, {}, skipper, { file, allowPrivate: local }); store.finish(place, r.name); return describe(who, r); } catch (e) { store.release(place); throw e; } finally { await erase(); }
+      }, 'convert', { owner: who.id, url: snap.url, options: {}, priority: skipsLine(who), browser: true, onCancel: () => { store.release(place); erase(); } }) });
+    }
     if (what === 'convert' && req.method === 'POST') {
       if (!who.user) throw refuse(401, 'Sign in with Google to build a page.', 'signin');
       const body = await readJson(req), target = readUrl(body.url), options = readOptions(body.options);
@@ -638,6 +654,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     if (what === 'designs' && which === 'share' && (req.method === 'POST' || req.method === 'DELETE')) {
       if (!who.user || local) throw refuse(401, 'Sign in with Google to share a design.', 'signin');
       if (req.method === 'DELETE') { store.unshare(who.id, name); return json(res, 200, { stopped: true }); }
+      // A page copied from the person's own browser may hold what only they can see: it is never made public.
+      if (JSON.parse(await fs.readFile(path.join(dir, 'report', 'result.json'), 'utf8').catch(() => '{}')).source === 'browser') throw refuse(403, 'A page copied from your browser cannot be shared. It may show things only you can see.');
       slowDown('share', who.id);
       if (!await shareSize(dir).catch(() => null)) throw refuse(409, 'This design has no pictures to share yet.');
       const r = store.share(who.id, name);
