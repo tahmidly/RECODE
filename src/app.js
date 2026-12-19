@@ -320,8 +320,10 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
 
   // The dashboard and the studio get their first data inside the page, so they show at once.
   async function appPage(req, res, url, page) {
-    const who = await identify(req, res), next = url.searchParams.get('next');
-    const to = !who.user && !local && page === 'account' ? `/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`
+    const who = await identify(req, res), next = url.searchParams.get('next'), open = page === 'studio' && url.searchParams.get('open');
+    // A link to an account's design (from an email) asks for sign-in first, so the studio opens it.
+    const theirs = open && !who.user && store.owner(open);
+    const to = !who.user && !local && (page === 'account' || theirs) ? `/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`
       : who.user && page === 'sign-in' ? (/^\/(?![/\\])/.test(next || '') ? next : '/account') : null;
     if (to) { res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end(); }
     const boot = { config: config(), me: await meOf(who, page === 'account') };
@@ -615,6 +617,13 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (req.method === 'GET' && (!parts.length || (parts.length === 1 && ['privacy', 'terms'].includes(parts[0])) || APP_PAGES.includes(parts[0]))) countVisit(req);
       if (req.method === 'GET' && parts[0] === 'd' && (parts.length === 2 || parts.length === 3)) return await sharePage(req, res, parts[1], parts[2]);
       if (req.method === 'GET' && parts[0] === 'r' && parts.length === 2) { countVisit(req); return await invitePage(req, res, parts[1]); }
+      // /preview/<name>: only the copied site, full screen, for its owner. Emails link here; a signed-out visitor signs in first.
+      if (req.method === 'GET' && parts[0] === 'preview' && parts.length === 2) {
+        const who = await identify(req, res), name = parts[1];
+        const to = !who.user && !local ? `/sign-in?next=${encodeURIComponent(url.pathname)}` : owns(who, name) && folder(name) && await fs.stat(folder(name)).then(() => true, () => false) ? pass(name, true) : null;
+        if (!to) return json(res, 404, { error: 'Not found' });
+        res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end();
+      }
       if (parts[0] === 'api') return await api(req, res, url, parts.slice(1));
       if (parts[0] === 'auth') { slowDown('auth', clientIp(req)); if (!await auth.handle?.(req, res, url)) json(res, 404, { error: 'Not found' }); return; }
       if (APP_PAGES.includes(parts[0])) return await appPage(req, res, url, parts[0]);

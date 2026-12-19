@@ -2,13 +2,15 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { openStore } from '../src/store.js';
 import { createSignIn } from '../src/signin.js';
+import { createMail } from '../src/mail.js';
 
 let failed = 0; const check = (name, ok) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (!ok) failed++; };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'recode-google-')), store = openStore(path.join(dir, 'recode.db'));
 const token = claims => `x.${Buffer.from(JSON.stringify({ iss: 'https://accounts.google.com', aud: 'id-1', exp: Date.now() / 1000 + 600, email_verified: true, ...claims })).toString('base64url')}.y`;
 let next = {}, sent = null;
 const fetch = async (url, init) => { sent = { url, body: new URLSearchParams(init.body) }; return { json: async () => ({ id_token: token(next) }) }; };
-const auth = createSignIn({ clientId: 'id-1', clientSecret: 'secret-1', appUrl: 'https://recode.test', adminEmail: 'boss@example.com, other@example.com', store, fetch });
+const mail = createMail({ local: true, key: '', print: () => {} }), codeFor = to => /\b\d{6}\b/.exec(mail.outbox.findLast(m => m.to === to)?.subject || '')?.[0];
+const auth = createSignIn({ clientId: 'id-1', clientSecret: 'secret-1', appUrl: 'https://recode.test', adminEmail: 'boss@example.com, other@example.com', store, fetch, mail });
 
 // A tiny request and answer, enough for the sign-in code
 function call(method, address, cookies = {}) {
@@ -65,8 +67,9 @@ function post(address, body, cookies = {}, from = '1.1.1.1') {
   return auth.handle(req, res, new URL(address, 'https://recode.test')).then(() => ({ ...res, body: JSON.parse(out || '{}'), cookies: Object.fromEntries([res.headers['set-cookie'] || []].flat().map(c => c.split(';')[0].split('='))) }));
 }
 { const made = await post('/auth/sign-up', { email: 'pat@example.com', password: 'longenough1' });
-  const me = await user({ recode_session: made.cookies.recode_session });
-  check('an account can be made with an email and a password', made.status === 200 && me?.name === 'pat' && me.hasPassword && !me.verified);
+  check('an account made with an email and a password has no session until the email is confirmed', made.status === 200 && made.body.verify === true && !made.cookies.recode_session);
+  const confirmed = await post('/auth/verify', { email: 'pat@example.com', code: codeFor('pat@example.com') }), me = await user({ recode_session: confirmed.cookies.recode_session });
+  check('the code from the email confirms it and signs in', confirmed.status === 200 && me?.name === 'pat' && me.hasPassword && me.verified);
   check('the password is not kept as it is', !fs.readFileSync(path.join(dir, 'recode.db')).includes('longenough1'));
   check('the same email cannot get a second account', (await post('/auth/sign-up', { name: 'X', email: 'PAT@example.com', password: 'longenough2' })).status === 409);
   check('a short password is refused', (await post('/auth/sign-up', { name: 'Y', email: 'y2@example.com', password: 'short' })).status === 400);
@@ -75,7 +78,7 @@ function post(address, body, cookies = {}, from = '1.1.1.1') {
   check('a wrong password is refused', (await post('/auth/sign-in', { email: 'pat@example.com', password: 'wrongwrong' })).status === 401);
   check('an account made with Google says so', (await post('/auth/sign-in', { email: 'boss@example.com', password: 'whatever12' })).body.error.includes('Google'));
   const own = await post('/auth/sign-up', { name: 'Fake Boss', email: 'other@example.com', password: 'longenough3' });
-  check('an owner email without Google is not an owner', (await user({ recode_session: own.cookies.recode_session }))?.admin === false);
+  check('an owner email that was not confirmed gets no session', own.body.verify === true && !own.cookies.recode_session && !await user({ recode_session: own.cookies.recode_session }));
   // The real owner of the address signs in with Google: the account is theirs and the password stops working
   const real = await signIn({ sub: 'g-own', email: 'other@example.com', name: 'Real' });
   check('Google takes over an unconfirmed email and its password stops working', (await user({ recode_session: real.back.cookies.recode_session }))?.admin === true && (await post('/auth/sign-in', { email: 'other@example.com', password: 'longenough3' })).status === 401);

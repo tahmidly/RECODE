@@ -21,6 +21,9 @@ process.env.BUILDS_AT_ONCE = '1';
   await Promise.all(items.map(i => i.result));
   if (first.join() !== '1,2,3' || fourth.ahead !== 1 || started.join() !== '1,2,3,4') throw new Error('three builds should run side by side, the fourth waits');
 }
+import { createSignIn } from '../src/signin.js';
+import { createMail } from '../src/mail.js';
+import { verify as codeEmail } from '../src/emails.js';
 
 const PORT = 4655, HOME = `http://localhost:${PORT}`, DAY = 864e5, shots = process.argv[2];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'recode-')), output = path.join(tmp, 'output'); fs.mkdirSync(output);
@@ -241,6 +244,55 @@ check('a transaction that was approved once cannot be approved again', (await by
   asked.length = 0;
 }
 
+// ---------- Email and password: no session until the email is confirmed with the code from the email
+// The real sign-in, with an outbox in place of Resend. The store's clock makes codes old.
+const MAILED = `http://localhost:${PORT + 2}`, mail = createMail({ local: true, key: '', print: () => {} });
+const real = createApp({ port: PORT + 2, appUrl: MAILED, output, store, secret: 'test', pay: null, recheck: async () => {}, findPages: async () => {}, convert: async () => { throw new Error('not here'); }, auth: createSignIn({ appUrl: MAILED, adminEmail: 'boss@example.com', store, mail }) });
+await new Promise(r => real.listen(PORT + 2, '127.0.0.1', r));
+const codeFor = to => /\b\d{6}\b/.exec(mail.outbox.findLast(m => m.to === to)?.subject || '')?.[0];
+const notCode = code => (code === '000000' ? '111111' : '000000');
+async function send(u, body, cookie = '') {
+  const res = await fetch(MAILED + u, { method: 'POST', headers: { origin: MAILED, 'content-type': 'application/json', cookie }, body: JSON.stringify(body) });
+  return { status: res.status, body: await res.json(), session: /recode_session=([^;,]+)/.exec(res.headers.get('set-cookie') || '')?.[1] };
+}
+const signedIn = async session => (await (await fetch(`${MAILED}/api/me`, { headers: { cookie: `recode_session=${session}` } })).json()).user;
+{
+  const pia = { email: 'pia@example.com', password: 'longenough1' }, WRONG = 'The code is not right or has expired. Check the email, or ask for a new code.';
+  const made = await send('/auth/sign-up', { ...pia, name: 'Pia' }), code = codeFor(pia.email), sent = mail.outbox.at(-1);
+  check('registering with a password gives no session, only the code step', made.status === 200 && made.body.verify === true && made.body.wait === 60 && !made.session);
+  check('a 6-digit code is emailed, in HTML and plain text', /^\d{6}$/.test(code) && sent.subject === `${code} is your RECODE code` && sent.html.includes('https://recode.meer.men/brand/recode-icon.png') && sent.text.includes(code) && sent.text.includes('15 minutes'));
+  check('only a hash of the code is kept', !store.emailCode(store.unconfirmed(pia.email).id).hash.includes(code));
+  const early = await send('/auth/sign-in', pia), count = mail.outbox.length;
+  check('signing in before confirming asks for the code again, without a session or a second email in the same minute', early.status === 200 && early.body.verify === true && !early.session && mail.outbox.length === count);
+  const old = store.newSession(store.unconfirmed(pia.email).id);
+  check('an unconfirmed account is not signed in and cannot build', !(await signedIn(old)) && (await fetch(`${MAILED}/api/convert`, { method: 'POST', headers: { origin: MAILED, cookie: `recode_session=${old}` }, body: '{"url":"https://example.com"}' })).status === 401);
+  const wrong = await send('/auth/verify', { email: pia.email, code: notCode(code) }), nobody = await send('/auth/verify', { email: 'nobody@example.com', code });
+  check('a wrong code is refused, and an unknown address gets the same answer', wrong.status === 400 && !wrong.session && wrong.body.error === WRONG && nobody.status === 400 && nobody.body.error === WRONG);
+  check('a new code waits a minute', (await send('/auth/resend', { email: pia.email })).status === 429);
+  clock += 61e3; const again = await send('/auth/resend', { email: pia.email }), fresh = codeFor(pia.email);
+  check('then a new code is sent, and asking for an unknown address looks the same but sends nothing', again.status === 200 && again.body.wait === 60 && /^\d{6}$/.test(fresh) && (await send('/auth/resend', { email: 'nobody@example.com' })).body.wait === 60 && mail.outbox.every(m => m.to !== 'nobody@example.com'));
+  const right = await send('/auth/verify', { email: pia.email, code: fresh });
+  check('the right code starts the session', right.status === 200 && right.session && (await signedIn(right.session))?.email === pia.email);
+  check('a code works once', (await send('/auth/verify', { email: pia.email, code: fresh })).status === 400);
+  const back = await send('/auth/sign-in', pia);
+  check('after that the password signs in at once', back.status === 200 && back.session && !back.body.verify && (await signedIn(back.session))?.email === pia.email);
+  // Five wrong codes use a code up. A code ends after 15 minutes.
+  const rafi = { email: 'rafi@example.com', password: 'longenough2', lang: 'bn' }; await send('/auth/sign-up', rafi); const rc = codeFor(rafi.email);
+  check('the code email is in English on a Bangla page too', mail.outbox.at(-1).subject === `${rc} is your RECODE code` && mail.outbox.at(-1).html.includes('lang="en"'));
+  for (let i = 0; i < 5; i++) await send('/auth/verify', { email: rafi.email, code: notCode(rc) });
+  check('after 5 wrong codes even the right one is refused', (await send('/auth/verify', { email: rafi.email, code: rc })).status === 400);
+  const sam = { email: 'sam@example.com', password: 'longenough3' }; await send('/auth/sign-up', sam); const sc = codeFor(sam.email); clock += 16 * 6e4;
+  check('a code ends after 15 minutes', (await send('/auth/verify', { email: sam.email, code: sc })).status === 400);
+  // Resend's API, and a real server without a key
+  let asked; const resend = createMail({ key: 're_test', from: 'RECODE <hello@meer.men>', fetch: async (url, init) => { asked = { url, init }; return { ok: true, json: async () => ({ id: 'm1' }) }; } });
+  await resend.sendCode('pia@example.com', '123456', 'en'); const sentBody = JSON.parse(asked.init.body);
+  check('Resend gets the key, the sender and both versions', asked.url === 'https://api.resend.com/emails' && asked.init.headers.authorization === 'Bearer re_test' && sentBody.from === 'RECODE <hello@meer.men>' && sentBody.to === 'pia@example.com' && sentBody.subject === '123456 is your RECODE code' && sentBody.html.includes('123456') && sentBody.text.includes('123456'));
+  const off = createSignIn({ appUrl: 'https://recode.test', store, mail: createMail({ key: '', local: false, print: () => {} }) });
+  const noKey = await new Promise(done => { const res = { writeHead(s) { this.status = s; }, end(b) { done({ status: this.status, body: JSON.parse(b) }); } }; off.handle({ method: 'POST', headers: { 'cf-connecting-ip': '9.9.9.9' }, async *[Symbol.asyncIterator]() { yield JSON.stringify({ email: 'kai@example.com', password: 'longenough4' }); } }, res, new URL('https://recode.test/auth/sign-up')); });
+  check('without RESEND_API_KEY a real server says the email could not be sent, and keeps no account', noKey.status === 503 && noKey.body.error.includes('could not be sent') && !store.unconfirmed('kai@example.com'));
+  check('the email has the code in big digits and the plain-text version too', codeEmail({ code: '482913' }).html.includes('482913') && codeEmail({ code: '482913' }).text.includes('482913'));
+}
+
 // ---------- The pages
 const b = await launch(), errors = [];
 async function browse(user, size = { width: 1440, height: 900 }) {
@@ -301,5 +353,18 @@ const boss = await browse('owner'); await boss.goto(`${HAND}/account/sales`); aw
 people.q4 = { id: 'user_q4', name: 'Q Four', email: 'q4@example.com', image: '', admin: false }; slow = 6000;
 { const first = visitor('q6'), before = visitor('q7'); await first.post('/api/convert', { url: 'https://example.com' }); await before.post('/api/convert', { url: 'https://example.com' });
   p = await browse('q4'); await p.goto(`${HOME}/account`); await p.click('label:has-text("Only this link")').catch(() => {}); await p.fill('#site-url', 'example.com'); await p.click('button:has-text("Build page")'); await p.waitForSelector('text=2 builds ahead of you'); await snap(p, 'queue'); await p.waitForSelector('text=You are next', { timeout: 9000 }); await p.reload(); await p.waitForSelector('text=You are next'); await p.waitForSelector('text=Step ', { timeout: 9000 }); await p.waitForSelector('text=Your page is ready', { timeout: 15000 }); check('the page shows the place in the line', true); slow = 0; }
+{ // Registering with a password in the browser: the code step, a wrong code, then the right one opens the dashboard
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' }); await ctx.addInitScript(() => { try { localStorage.setItem('recode-lang', 'en'); } catch { /* */ } });
+  const q = await ctx.newPage(), email = 'lena@example.com'; q.on('pageerror', e => errors.push(e.message));
+  await q.goto(`${MAILED}/sign-in?mode=register`); await q.fill('[placeholder="Your name"]', 'Lena'); await q.fill('[placeholder="Email"]', email);
+  await q.fill('[placeholder="Password, at least 8 characters"]', 'longenough5'); await q.fill('[placeholder="Confirm password"]', 'longenough5'); await q.click('form button:has-text("Register")');
+  await q.waitForSelector('text=Check your email'); await q.waitForTimeout(300); await snap(q, 'sign-in-code');
+  check('registering shows the code step with a countdown', (await q.textContent('main')).includes(email) && await q.isDisabled('button:has-text("Send a new code in")'));
+  await q.fill('[autocomplete="one-time-code"]', notCode(codeFor(email))); await q.waitForSelector('[role=alert]'); await snap(q, 'sign-in-code-wrong');
+  check('a wrong code shows an error and stays on the step', (await q.textContent('[role=alert]')).includes('not right') && q.url().includes('/sign-in'));
+  await q.fill('[autocomplete="one-time-code"]', codeFor(email)); await q.waitForURL('**/account**');
+  check('the right code signs in and opens the dashboard', new URL(q.url()).pathname.startsWith('/account'));
+  await ctx.close();
+}
 check(`no script errors ${errors.join(' | ')}`, !errors.length);
-await b.close(); hand.closeAllConnections(); hand.close(); app.closeAllConnections(); app.close(); store.close(); fs.rmSync(tmp, { recursive: true, force: true }); console.log('ALL PASSED');
+await b.close(); real.closeAllConnections(); real.close(); hand.closeAllConnections(); hand.close(); app.closeAllConnections(); app.close(); store.close(); fs.rmSync(tmp, { recursive: true, force: true }); console.log('ALL PASSED');

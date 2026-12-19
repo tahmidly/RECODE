@@ -39,6 +39,9 @@ export function openStore(file, now = Date.now) {
   `);
   // verified: Google (or Clerk before it) confirmed the email. Only then can it be an owner's address.
   add('users', 'password', 'TEXT'); add('users', 'verified', 'INTEGER NOT NULL DEFAULT 1');
+  // The 6-digit code that confirms the email of an account made with a password. Only its hash, one per person.
+  // ends: when it stops working. tries: wrong codes so far. sent: when the last email went out.
+  db.exec('CREATE TABLE IF NOT EXISTS email_codes (user TEXT PRIMARY KEY, hash TEXT, ends INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL)');
   // given: the email of the admin who gave this plan. Given plans count as plans but not as income.
   add('payments', 'given', 'TEXT');
   // google: 1 when the session started with Google. Only those sessions open the admin panel.
@@ -213,7 +216,19 @@ export function openStore(file, now = Date.now) {
       listed = null; run('INSERT INTO users (id, email, name, image, created, password, verified) VALUES (?, ?, ?, ?, ?, ?, 0)', id, email, name, '', now(), password);
       return id;
     }),
-    passwordOf: email => one('SELECT id, password, name, image FROM users WHERE email = ? COLLATE NOCASE ORDER BY verified DESC, created LIMIT 1', email) || null,
+    passwordOf: email => one('SELECT id, email, password, name, image, verified FROM users WHERE email = ? COLLATE NOCASE ORDER BY verified DESC, created LIMIT 1', email) || null,
+    // An account that was made with a password and whose email is not confirmed yet
+    unconfirmed: email => one('SELECT id, email, name, image FROM users WHERE email = ? COLLATE NOCASE AND verified = 0 AND password IS NOT NULL ORDER BY created LIMIT 1', email) || null,
+    // A new code replaces the last one and starts with no wrong tries.
+    newCode: (user, hash, minutes) => run('INSERT INTO email_codes (user, hash, ends, tries, sent) VALUES (?, ?, ?, 0, ?) ON CONFLICT (user) DO UPDATE SET hash = excluded.hash, ends = excluded.ends, tries = 0, sent = excluded.sent', user, hash, now() + minutes * 60000, now()),
+    // expired: past its 15 minutes. age: milliseconds since it was sent.
+    emailCode: user => { const c = one('SELECT hash, ends, tries, sent FROM email_codes WHERE user = ?', user); return c ? { hash: c.hash, tries: c.tries, expired: c.ends <= now(), age: now() - c.sent } : null; },
+    forgetCode: user => run('DELETE FROM email_codes WHERE user = ?', user),
+    wrongCode: user => run('UPDATE email_codes SET tries = tries + 1 WHERE user = ?', user),
+    // The right code: the email is confirmed and the code is used up.
+    confirm: user => together(() => { listed = null; run('UPDATE users SET verified = 1 WHERE id = ?', user); run('DELETE FROM email_codes WHERE user = ?', user); return one('SELECT id, email, name, image FROM users WHERE id = ?', user); }),
+    // An account that was just made, when its first email could not be sent
+    dropNew: user => together(() => { listed = null; run('DELETE FROM email_codes WHERE user = ?', user); run('DELETE FROM users WHERE id = ? AND verified = 0', user); }),
     setPassword: (id, password) => run('UPDATE users SET password = ? WHERE id = ?', password, id),
     newSession: (user, google = false) => { event('signin', user); const token = randomBytes(32).toString('base64url'); run('INSERT INTO sessions (hash, user, ends, google) VALUES (?, ?, ?, ?)', hash(token), user, now() + SESSION, google ? 1 : 0); return token; },
     sessionUser: token => {
@@ -224,6 +239,28 @@ export function openStore(file, now = Date.now) {
     endSession: token => { run('DELETE FROM sessions WHERE hash = ?', hash(token)); run('DELETE FROM sessions WHERE ends < ?', now()); },
     // Accounts that were made with Clerk, so they keep their designs and payments
     keepUsers: list => together(() => { for (const u of list) run('INSERT OR IGNORE INTO users (id, email, name, image, created) VALUES (?, ?, ?, ?, ?)', u.id, u.email, u.name, u.image || '', u.created || now()); }),
+    // Automatic emails. Each one goes once per person (or once per friend, for rewards), written down as a 'mail' event before it is sent.
+    // start: when automatic emails began. Only what happens after it is emailed, so nobody gets mail about something old.
+    mail: {
+      start: () => one("SELECT created FROM events WHERE kind = 'mail-start'") ?.created ?? (event('mail-start', null), now()),
+      mark: (who, kind) => (one("SELECT 1 x FROM events WHERE kind = 'mail' AND who = ? AND detail = ?", who, kind) ? false : (event('mail', who, null, kind), true)),
+      unmark: (who, kind) => run("DELETE FROM events WHERE kind = 'mail' AND who = ? AND detail = ?", who, kind),
+      // Who is due which email. first: a person's first finished design, made after start. invite: a day after that.
+      due: (since, dayAgo) => {
+        const firsts = `SELECT u.id, u.email, u.name, (SELECT d.name FROM designs d WHERE d.owner = u.id AND d.name IS NOT NULL AND d.name NOT LIKE 'gone:%' ORDER BY d.created LIMIT 1) AS design,
+          (SELECT min(d.created) FROM designs d WHERE d.owner = u.id AND d.name IS NOT NULL) AS made FROM users u WHERE u.verified = 1`;
+        const not = kind => `NOT EXISTS (SELECT 1 FROM events e WHERE e.kind = 'mail' AND e.who = x.id AND e.detail = '${kind}')`;
+        return {
+          welcome: all(`SELECT id, email, name FROM users x WHERE created >= ? AND verified = 1 AND ${not('welcome')}`, since),
+          first: all(`SELECT * FROM (${firsts}) x WHERE made >= ? AND design IS NOT NULL AND ${not('first')}`, since),
+          invite: all(`SELECT * FROM (${firsts}) x WHERE made >= ? AND made <= ? AND ${not('invite')}`, since, dayAgo),
+          // A friend activated: one row per reward, with how many friends the inviter has now
+          rewards: all(`SELECT c.owner AS id, c.ref, c.amount, u.email, u.name, (SELECT count(*) FROM users f WHERE f.referred_by = c.owner AND f.activated IS NOT NULL) AS friends
+            FROM credits c JOIN users u ON u.id = c.owner WHERE c.reason = 'reward' AND c.created >= ?
+            AND NOT EXISTS (SELECT 1 FROM events e WHERE e.kind = 'mail' AND e.who = c.owner AND e.detail = 'reward:' || c.ref)`, since),
+        };
+      },
+    },
     close: () => db.close(),
     owner: name => one('SELECT owner FROM designs WHERE name = ? AND deleted IS NULL', name)?.owner ?? null,
     names: owner => all('SELECT name FROM designs WHERE owner = ? AND name IS NOT NULL AND deleted IS NULL', owner).map(d => d.name),

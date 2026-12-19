@@ -42,8 +42,8 @@ function script(file) {
     else if (n.type === 'VariableDeclarator' && /^[A-Z_]{3,}$/.test(n.id.name || '') && n.init) visit(n.init, l => { if (l.type === 'Literal' && typeof l.value === 'string' && /^([A-Z1-9][\w ,.'-]*|[A-Z].*[.?])$/.test(l.value)) add(l.value, where); });
   });
 }
-// report.js and the two export converters write files for developers, not texts people read in RECODE.
-for (const f of fs.readdirSync(new URL('../src', import.meta.url))) if (f.endsWith('.js') && !['report.js', 'capture-worker.js', 'nextjs.js', 'tailwind.js'].includes(f)) script(`src/${f}`);
+// report.js and the two export converters write files for developers, not texts people read in RECODE. emails.js is English only.
+for (const f of fs.readdirSync(new URL('../src', import.meta.url))) if (f.endsWith('.js') && !['report.js', 'capture-worker.js', 'nextjs.js', 'tailwind.js', 'emails.js'].includes(f)) script(`src/${f}`);
 // Admin.jsx is the admin panel: English only, and only the owners see it.
 for (const dir of ['web/src', 'web/src/lib']) for (const f of fs.readdirSync(new URL(`../${dir}`, import.meta.url))) if (/\.jsx?$/.test(f) && f !== 'Admin.jsx') script(`${dir}/${f}`);
 // The landing page: its own texts, then what its script writes

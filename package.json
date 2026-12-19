@@ -12,6 +12,7 @@
     "test:accounts": "node test/accounts.mjs",
     "test:signin": "node test/signin.mjs",
     "test:referral": "node test/referral.mjs",
+    "test:notify": "node test/notify.mjs",
     "test:share": "node test/share.mjs",
     "test:queue": "node test/queue.mjs",
     "test:limit": "node test/limit.mjs",
