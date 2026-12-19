@@ -160,21 +160,27 @@ export function inviteDone({ reward = 3, friends = 1, next = { at: 5, plan: 'Plu
   };
 }
 
-// A build failed because of us (a busy server). name: the design made when it was started again, or null if that failed too.
-export function sorry({ site, name = null }) {
+// Builds that failed because of us (a busy server), one email per person.
+// builds: [{ site, name }]: name is the design made when it was started again, or null if that failed too.
+export function sorry({ builds }) {
+  const done = builds.filter(b => b.name), one = builds.length === 1 ? builds[0] : null;
+  const names = list => list.map(b => `<span style="color:${C.ink}">${esc(b.site)}</span>`).join(', ');
+  const lead = done.length === builds.length
+    ? `Our server was too busy earlier, so your copy of ${names(builds)} stopped. We fixed it and built ${one ? 'it' : 'them'} again for you.`
+    : done.length
+      ? `Our server was too busy earlier, so some of your copies stopped. We built ${names(done)} again for you. ${names(builds.filter(b => !b.name))} did not work on the second try either.`
+      : `Our server was too busy earlier, so your copy of ${names(builds)} stopped. We tried again, and it did not work this time either.`;
   return {
-    subject: name ? `Sorry about that: ${site} is ready now` : `Sorry, ${site} did not work`,
+    subject: done.length ? `Sorry about that: ${done.length === 1 ? done[0].site + ' is' : 'your designs are'} ready now` : `Sorry, ${builds[0].site} did not work`,
     html: layout({
-      preheader: name ? 'Our server was too busy earlier. We built it again for you.' : 'Our server was too busy earlier, and the second try did not work either.',
-      title: ['Sorry about', 'your build'],
-      lead: name
-        ? `Our server was too busy earlier, so your copy of <span style="color:${C.ink}">${esc(site)}</span> stopped. We fixed it and built it again for you.`
-        : `Our server was too busy earlier, so your copy of <span style="color:${C.ink}">${esc(site)}</span> stopped. We tried again, and it did not work this time either.`,
-      two: name ? [['Open in studio', studio(name)], ['Preview', preview(name)]] : null,
-      cta: name ? null : ['Try another page', `${SITE}/account`],
+      preheader: done.length ? 'Our server was too busy earlier. We built it again for you.' : 'Our server was too busy earlier, and the second try did not work either.',
+      title: ['Sorry about', one ? 'your build' : 'your builds'],
+      lead,
+      two: done.length === 1 ? [['Open in studio', studio(done[0].name)], ['Preview', preview(done[0].name)]] : null,
+      cta: done.length > 1 ? ['Open my designs', `${SITE}/account/designs`] : done.length ? null : ['Try another page', `${SITE}/account`],
       note: 'The failed tries did not use any of your designs.',
       why: 'About a build on RECODE.',
     }),
-    text: plain([name ? `Your copy of ${site} is ready now.` : `Your copy of ${site} did not work.`, 'Our server was too busy earlier. Sorry.', name ? `Open it: ${studio(name)}` : `Try another page: ${SITE}/account`]),
+    text: plain([lead.replace(/<[^>]+>/g, ''), done.length ? `Open: ${done.length === 1 ? studio(done[0].name) : SITE + '/account/designs'}` : `Try another page: ${SITE}/account`]),
   };
 }
