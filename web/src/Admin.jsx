@@ -300,6 +300,7 @@ function Report({ r, period, setPeriod }) {
         <Stat label="Built" value={r.built} note={`By ${r.builders} ${r.builders === 1 ? 'person' : 'people'}`} />
         <Stat label="Failed" value={r.failed} note={tried ? `${rate}% of builds failed` : 'No builds yet'} />
         <Stat label="Cancelled" value={r.cancelled} note="Stopped by the person" />
+        <Stat label="Editor" value={r.editOpens} note={`${r.editErrors} save error${r.editErrors === 1 ? '' : 's'}, ${r.editConflicts} conflict${r.editConflicts === 1 ? '' : 's'}`} />
       </div>
       <section aria-labelledby="per-day-table" className={cn(box, 'overflow-hidden')}>
         <h2 id="per-day-table" className="px-5 pt-5 font-medium sm:px-6">Per day</h2>

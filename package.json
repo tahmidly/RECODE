@@ -26,6 +26,9 @@
     "test:tailwind": "node test/tailwind.mjs",
     "test:nextjs": "node test/nextjs.mjs",
     "test:popups": "node test/popups.mjs",
+    "test:edit": "node test/edit.mjs && node test/edit-clean.mjs",
+    "test:edit-frame": "node test/edit-frame.mjs",
+    "test:edit-load": "node test/edit-load.mjs",
     "test:scene": "node test/scene.mjs && node test/menu.mjs"
   },
   "dependencies": {

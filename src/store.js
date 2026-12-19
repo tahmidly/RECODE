@@ -85,6 +85,14 @@ export function openStore(file, now = Date.now) {
     CREATE TABLE IF NOT EXISTS speed_claims (id TEXT PRIMARY KEY, owner TEXT NOT NULL, sender TEXT NOT NULL, design TEXT, status TEXT NOT NULL, created INTEGER NOT NULL, decided INTEGER, gift INTEGER);
     CREATE INDEX IF NOT EXISTS speed_claims_owner ON speed_claims (owner, status);
   `);
+  // The visual editor. One row for each edited design: ops is its edit log (JSON), rev counts saves, epoch counts times the code was saved by hand (which makes the log start again),
+  // base_sha tells which original the log belongs to, mat_sha is the hash of the files written from it, empty while they are being written.
+  // edit_snaps keeps earlier states of the log, to go back to.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS edits (design TEXT PRIMARY KEY, owner TEXT NOT NULL, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, base_sha TEXT NOT NULL, ops TEXT NOT NULL, mat_sha TEXT, updated INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS edit_snaps (design TEXT NOT NULL, rev INTEGER NOT NULL, epoch INTEGER NOT NULL, ops TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (design, rev));
+  `);
+  const trim = design => run('DELETE FROM edit_snaps WHERE design = ? AND rev NOT IN (SELECT rev FROM edit_snaps WHERE design = ? ORDER BY rev DESC LIMIT 20)', design, design);
   const hostOf = u => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
   // A statement is compiled once for each text of SQL and used again.
   const statements = new Map();
@@ -216,6 +224,29 @@ export function openStore(file, now = Date.now) {
     }),
     // How many designs a person has made (not in the trash, not gone). The second one brings the Speed popup.
     madeCount: who => one("SELECT count(*) n FROM designs WHERE owner = ? AND name IS NOT NULL AND name NOT LIKE 'gone:%' AND deleted IS NULL", who).n,
+
+    // ---------- The visual editor ----------
+    edits: {
+      get: design => one('SELECT * FROM edits WHERE design = ?', design),
+      open: (design, owner, baseSha, matSha) => together(() => { run('INSERT OR IGNORE INTO edits (design, owner, rev, epoch, base_sha, ops, mat_sha, updated) VALUES (?, ?, 0, 0, ?, ?, ?, ?)', design, owner, baseSha, '[]', matSha, now()); return one('SELECT * FROM edits WHERE design = ?', design); }),
+      // Stores a new log if nobody saved in between (same rev and epoch). The new rev, or null when somebody did.
+      // A state is kept for going back to at most every 2 minutes, and always when keep is set. The newest 20 stay.
+      save: (design, rev, epoch, ops, keep = false) => together(() => {
+        const next = rev + 1, done = run('UPDATE edits SET ops = ?, rev = ?, mat_sha = NULL, updated = ? WHERE design = ? AND rev = ? AND epoch = ?', ops, next, now(), design, rev, epoch).changes;
+        if (!done) return null;
+        const last = one('SELECT max(created) t FROM edit_snaps WHERE design = ? AND epoch = ?', design, epoch).t;
+        if (keep || last == null || now() - last >= 12e4) { run('INSERT OR REPLACE INTO edit_snaps (design, rev, epoch, ops, created) VALUES (?, ?, ?, ?, ?)', design, next, epoch, ops, now()); trim(design); }
+        return next;
+      }),
+      // The files were written: remember what they are, unless a newer save has started
+      matted: (design, rev, sha) => run('UPDATE edits SET mat_sha = ? WHERE design = ? AND rev = ?', sha, design, rev).changes > 0,
+      // The code was saved by hand: it becomes the original, and the log starts again
+      rebase: (design, baseSha) => together(() => { run('DELETE FROM edit_snaps WHERE design = ?', design); run('UPDATE edits SET epoch = epoch + 1, rev = rev + 1, ops = ?, base_sha = ?, mat_sha = NULL, updated = ? WHERE design = ?', '[]', baseSha, now(), design); return one('SELECT * FROM edits WHERE design = ?', design); }),
+      // A state that is not in the list yet, so a restore can be undone
+      keep: design => together(() => { const r = one('SELECT * FROM edits WHERE design = ?', design); if (r) { run('INSERT OR IGNORE INTO edit_snaps (design, rev, epoch, ops, created) VALUES (?, ?, ?, ?, ?)', design, r.rev, r.epoch, r.ops, now()); trim(design); } }),
+      snaps: (design, epoch) => all('SELECT rev, ops, created FROM edit_snaps WHERE design = ? AND epoch = ? ORDER BY rev DESC', design, epoch),
+      snap: (design, epoch, rev) => one('SELECT rev, ops, created FROM edit_snaps WHERE design = ? AND epoch = ? AND rev = ?', design, epoch, rev),
+    },
 
     // ---------- Feedback ----------
     feedback: {
@@ -442,7 +473,7 @@ export function openStore(file, now = Date.now) {
     // For good. The row stays without its name's files, and the name can never be used again.
     forget: (owner, name) => together(() => {
       const done = run("UPDATE designs SET name = 'gone:' || id WHERE owner = ? AND name = ? AND deleted IS NOT NULL", owner, name).changes > 0;
-      if (done) run('DELETE FROM shares WHERE name = ?', name);
+      if (done) { run('DELETE FROM shares WHERE name = ?', name); run('DELETE FROM edits WHERE design = ?', name); run('DELETE FROM edit_snaps WHERE design = ?', name); }
       return done;
     }),
     forgetSite: id => together(() => { run('DELETE FROM site_pages WHERE site = ?', id); run('DELETE FROM sites WHERE id = ? AND deleted IS NOT NULL', id); }),
@@ -553,7 +584,7 @@ export function openStore(file, now = Date.now) {
           signins: count('signin'), signedIn: one(`SELECT count(DISTINCT who) n FROM events WHERE kind = 'signin' AND created >= ?`, since).n,
           built: one(`SELECT count(*) n FROM designs WHERE ${live} AND created >= ?`, since).n,
           builders: one(`SELECT count(DISTINCT owner) n FROM designs WHERE ${live} AND created >= ?`, since).n,
-          failed: count('failed'), cancelled: count('cancelled'),
+          failed: count('failed'), cancelled: count('cancelled'), editOpens: count('edit-open'), editErrors: count('edit-save-error'), editConflicts: count('edit-conflict'),
           recordedFrom: one("SELECT min(t) t FROM (SELECT min(created) t FROM events UNION ALL SELECT min(first) FROM visits)").t,
           days: Object.values(days).sort((a, b) => (a.day < b.day ? 1 : -1)),
           // retried: the owner's build of this address was started again from the admin panel after it failed

@@ -1,7 +1,7 @@
 // A refusal can carry a reason: 'signin' needs an account, 'upgrade' needs a plan.
 export async function api(path, options) {
   const res = await fetch(path, options);
-  if (!res.ok) { const e = await res.json().catch(() => ({})); throw Object.assign(new Error(e.error || `Request failed (${res.status})`), { reason: e.reason }); }
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw Object.assign(new Error(e.error || `Request failed (${res.status})`), { reason: e.reason, rev: e.rev, epoch: e.epoch, ops: e.ops }); }
   return res;
 }
 // Fetches a ZIP first and saves it, so a refused or failed download shows a message here

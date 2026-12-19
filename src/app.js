@@ -18,6 +18,7 @@ import { createStatic } from './static.js';
 import { cleanBlocked } from './blocked.js';
 import { reach } from './netguard.js';
 import { cleanSnapshot, MAX_SNAPSHOT } from './browsercopy.js';
+import { createEditing } from './edit/routes.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '..', 'public');
 const sendPublic = createStatic(PUBLIC);
@@ -40,7 +41,7 @@ function clientIp(req) {
 }
 // Generous: a real person never meets these. Each is { burst, perMinute }, kept per signed-in person or per address.
 // ref and auth are kept per address, and in Bangladesh thousands of mobile users share one (carrier NAT), so those two are high.
-const LIMITS = { build: [10, 10], scan: [6, 6], share: [20, 20], feedback: [10, 10], capture: [4, 4], ref: [300, 300], auth: [120, 120] };
+const LIMITS = { build: [10, 10], scan: [6, 6], share: [20, 20], feedback: [10, 10], capture: [4, 4], edit: [60, 60], ref: [300, 300], auth: [120, 120] };
 const TOO_MANY = 'Too many tries. Wait a moment and try again.';
 
 // Visitors may only convert public websites, never machines on the server's own network.
@@ -117,6 +118,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   const home = new URL(appUrl), origins = [...new Set([home.origin, `http://localhost:${port}`, `http://127.0.0.1:${port}`])], hosts = origins.map(o => new URL(o).host);
   const folder = name => (/^[a-z0-9-]+$/.test(name || '') ? path.join(output, name) : null);
   const jobs = new Map();
+  const editing = createEditing({ store, folder });
   const eraseFiles = name => { const dir = folder(name); return dir ? fs.rm(dir, { recursive: true, force: true }) : null; };
   // Deleted designs can be restored for 30 days.
   async function emptyTrash() {
@@ -304,7 +306,8 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
 
   const sitesOf = who => store.sites(who.id).map(s => { const n = live.get(s.id); if (!n && turns.has(s.id)) return { ...s, queue: lines.convert.place(turns.get(s.id)) }; return n ? { ...s, live: { url: n.url, off: n.off, log: n.log, picture: n.picture, seconds: Math.round((Date.now() - n.since) / 1000) } } : s; });
-  const config = () => ({ google: !!auth.google, passwords: !!auth.passwords, payments: !!(pay || number), tipTo: number, local });
+  // editor: false, or what the editor can do for this person (see src/edit/routes.js for EDITOR and EDITOR_STEPS)
+  const config = who => ({ google: !!auth.google, passwords: !!auth.passwords, payments: !!(pay || number), tipTo: number, local, editor: editing.flag(who || {}) });
   // Null for people without a stored account. The link is /r/<code>.
   const inviteOf = who => { const i = store.invite(who.id); return i && { ...i, link: `${home.origin}/r/${i.code}`, gift: REFER.gift, reward: REFER.reward }; };
   async function meOf(who, full) {
@@ -334,7 +337,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
     const to = !who.user && !local && (page === 'account' || theirs) ? `/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`
       : who.user && page === 'sign-in' ? (/^\/(?![/\\])/.test(next || '') ? next : '/account') : null;
     if (to) { res.writeHead(302, { location: to, 'cache-control': 'no-store' }); return res.end(); }
-    const boot = { config: config(), me: await meOf(who, page === 'account') };
+    const boot = { config: config(who), me: await meOf(who, page === 'account') };
     if (page !== 'sign-in' && page !== 'admin') boot.projects = await listProjects(who);
     if (page === 'account') boot.sites = sitesOf(who);
     await sendPublic(req, res, path.join(PUBLIC, 'index.html'), { boot });
@@ -496,7 +499,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
   }
 
   async function api(req, res, url, [what, name, which, extra]) {
-    if (what === 'config') return json(res, 200, config());
+    if (what === 'config') { const user = local ? { admin: true } : await auth.user(req); return json(res, 200, config(user && { user, admin: user.admin, panel: user.panel })); }
     if (what === 'jobs' && which !== 'cancel' && which !== 'skip') {
       const job = jobs.get(name);
       if (!job) throw refuse(404, 'Job not found');
@@ -649,6 +652,11 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
 
     // Everything below is about one design, and only its owner gets an answer.
     const dir = folder(name);
+    if (what === 'edit') {
+      if (!who.user) throw refuse(401, 'Sign in with Google to edit a design.', 'signin');
+      if (!dir || !owns(who, name)) throw refuse(404, 'Not found');
+      return await editing.api(req, res, who, [name, which], { readBody, json, slowDown });
+    }
     if (!dir || !owns(who, name)) throw refuse(404, 'Not found');
     // The public link of a design: turned on (the same address every time) and off again
     if (what === 'designs' && which === 'share' && (req.method === 'POST' || req.method === 'DELETE')) {
@@ -685,7 +693,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       if (!who.user && which !== 'html') throw refuse(401, 'Sign in with Google to open the CSS.', 'signin');
       if (!who.user && req.method !== 'GET') throw refuse(401, 'Sign in with Google to save changes.', 'signin');
       const file = path.join(dir, EDITABLE[which]);
-      if (req.method === 'PUT') { const body = await readBody(req); await fs.access(file); await fs.writeFile(file, body); return json(res, 200, { saved: true }); }
+      if (req.method === 'PUT') { const body = await readBody(req); return json(res, 200, { saved: true, ...await editing.saveFile(name, which, body, { bake: url.searchParams.get('bake') === '1', rev: url.searchParams.get('rev') }) }); }
       return sendFile(res, file, { 'content-type': 'text/plain; charset=utf-8' });
     }
     if (what === 'zip') {
@@ -726,6 +734,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
         const level = view ? checkPass(parts[1], name) : 'f', dir = level && folder(name);
         const allowed = level === 'f' || /^(report\.html|report\/[\w-]+\.png)$/.test(rel), file = dir && allowed && inside(dir, rel);
         // Lists show a small cover, made from the full picture the first time it is asked for. Its address carries the build time, so it can be kept.
+        if (file && /^edit([\\/]|$)/i.test(path.relative(dir, file))) return json(res, 404, { error: 'Not found' }); // the editor's own files are never served
         if (file && rel === 'report/cover.png') { try { return await sendFile(res, await cover(path.join(dir, 'report', 'rebuilt-1440.png'), file), { 'cache-control': 'private, max-age=604800' }); } catch { return json(res, 404, { error: 'Not found' }); } }
         // Rebuilt pages run in their own origin, so their script cannot reach this app.
         return file ? await sendFile(res, file, { 'content-security-policy': 'sandbox allow-scripts', 'access-control-allow-origin': 'null', 'referrer-policy': 'no-referrer' }, req.headers.range || '') : json(res, 404, { error: 'Not found' });
@@ -737,7 +746,7 @@ export function createApp({ port, appUrl, output, store, auth, pay, number = nul
       return;
     } catch (e) {
       if (res.headersSent) return res.end();
-      if (e.status) return json(res, e.status, { error: e.message, reason: e.reason }, e.retry ? { 'retry-after': String(e.retry) } : {});
+      if (e.status) return json(res, e.status, { error: e.message, reason: e.reason, ...e.extra }, e.retry ? { 'retry-after': String(e.retry) } : {});
       if (e.code === 'ENOENT' || e instanceof URIError) return json(res, 404, { error: 'Not found' });
       console.error(e); json(res, 500, { error: 'Something went wrong. Try again.' });
     }

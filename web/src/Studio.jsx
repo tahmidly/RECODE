@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Braces, ChevronDown, CodeXml, Contrast, Download, Globe, Laptop, Lock, Monitor, Plus, RefreshCw, Save, Bookmark, Share2, Smartphone, Sparkles, Tablet } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Braces, ChevronDown, CodeXml, Contrast, Download, Globe, Laptop, Lock, Monitor, Pencil, Bookmark, Plus, RefreshCw, Save, Share2, Smartphone, Sparkles, Tablet } from 'lucide-react';
 import { motion } from 'motion/react';
 import CodeMirror from 'codemirror';
 import 'codemirror/lib/codemirror.css';
@@ -24,6 +24,8 @@ import { AccountMenu, button, Formats, Gate, GateText, Waiting, zipUrl } from '.
 const WIDTHS = [[1920, 'Wide', Monitor], [1440, 'Desktop', Laptop], [768, 'Tablet', Tablet], [390, 'Phone', Smartphone]];
 const VIEWS = [['rebuilt', 'Rebuilt', Sparkles], ['original', 'Original', Globe], ['diff', 'Difference', Contrast]];
 const FILES = [['html', 'index.html', CodeXml], ['css', 'style.css', Braces]];
+const Editor = lazy(() => import('./studio/Editor.jsx')); // the editor is only downloaded when someone opens the Edit tab
+const BAKE = () => { const text = 'Saving the code makes your visual edits permanent. Continue?'; return window.recodeLang?.t(text) ?? text; };
 const LOSE = () => { const text = 'You have unsaved edits. Open another page and lose them?'; return window.recodeLang?.t(text) ?? text; };
 // Both kinds of tabs have one green marker that slides to the chosen tab.
 const slide = moving => (moving ? { type: 'spring', stiffness: 480, damping: 38 } : { duration: 0 });
@@ -109,8 +111,8 @@ export default function Studio() {
   const [busy, setBusy] = useState(false), [note, setNote] = useState(null), [ask, setAsk] = useState(null), [own, setOwn] = useState(false); // ask: the Speed popup after a download
   const [width, setWidth] = useState(1440), [view, setView] = useState('rebuilt'), [file, setFile] = useState('html');
   const [version, setVersion] = useState(0), [dirty, setDirty] = useState(false);
-  const [me, setMe] = useState(null), [local, setLocal] = useState(false), [gate, setGate] = useState(null), [failed, setFailed] = useState(false), [formats, setFormats] = useState(null), [sharing, setSharing] = useState(false);
-  const host_ = useRef(null), editor = useRef(null), saved = useRef({}), started = useRef(false), saveRef = useRef(null);
+  const [me, setMe] = useState(null), [local, setLocal] = useState(false), [editor, setEditor] = useState(false), [gate, setGate] = useState(null), [failed, setFailed] = useState(false), [formats, setFormats] = useState(null), [sharing, setSharing] = useState(false);
+  const host_ = useRef(null), editor_ = useRef(null), edited = useRef(false), flush = useRef(null), saved = useRef({}), started = useRef(false), saveRef = useRef(null);
 
   const refresh = useCallback(async () => { const first = [fromPage('me'), fromPage('projects')], [m, list] = first.every(Boolean) ? first : await Promise.all([getMe(), getProjects()]); setMe(m); setProjects(list); return [list, m]; }, []);
   // A refusal that an account or a plan would solve opens the window that offers it.
@@ -131,7 +133,7 @@ export default function Studio() {
   useEffect(() => {
     if (started.current) return; started.current = true;
     (async () => {
-      getConfig().then(c => setLocal(c.local)).catch(() => {});
+      getConfig().then(c => { setLocal(c.local); setEditor(c.editor); }).catch(() => {});
       const [list, m] = await refresh(), name = location.hash.slice(1) || new URLSearchParams(location.search).get('open'), p = list.find(x => x.name === name) || (!m.user && !sessionStorage.getItem('recode-url') && list[0]);
       if (p) await open(p); else location.replace('/account');
     })().catch(e => { setFailed(true); setNote({ error: true, text: e.message }); });
@@ -139,12 +141,32 @@ export default function Studio() {
 
   async function save() {
     try {
-      for (const f of ['html', 'css']) { const text = docs[f].getValue(); if (text !== saved.current[f]) { await api(`/api/files/${project.name}/${f}`, { method: 'PUT', body: text }); saved.current[f] = text; } }
+      for (const f of ['html', 'css']) {
+        const text = docs[f].getValue(); if (text === saved.current[f]) continue;
+        // After visual edits the code can only be saved over them, and only if the person agrees
+        try { await api(`/api/files/${project.name}/${f}`, { method: 'PUT', body: text }); }
+        catch (e) { if (e.reason !== 'edits' || !confirm(BAKE())) throw e; await api(`/api/files/${project.name}/${f}?bake=1&rev=${e.rev}`, { method: 'PUT', body: text }); }
+        saved.current[f] = text;
+      }
       setDirty(false); setNote({ text: 'Saved' }); return true;
     } catch (e) { fail(e, `Could not save: ${e.message}`); return false; }
   }
   useEffect(() => { saveRef.current = save; });
+  // Edits made in the Edit tab are sent before anything reads the files
+  const settle = () => flush.current?.();
+  async function changeView(v) {
+    if (v === view) return;
+    if (v === 'edit') { if (dirty && !await save()) return; }
+    else if (view === 'edit') {
+      await settle();
+      // The code and the rebuilt preview still show the page as it was before the edits
+      if (edited.current) { edited.current = false; try { await open(project); } catch (e) { setNote({ error: true, text: e.message }); } }
+    }
+    setView(v); if (v !== 'rebuilt' && v !== 'edit' && !pictured(project, width)) setWidth(1440);
+  }
+  const marked = useCallback(() => { edited.current = true; }, []);
   async function measure() {
+    await settle();
     if (dirty && !await save()) return;
     setBusy(true); setNote({ text: 'Measuring your version' });
     try { setProject(await runJob(`/api/recheck/${project.name}`, {}, text => setNote({ text }))); await refresh(); setNote({ text: 'Scores updated for your version' }); }
@@ -158,20 +180,23 @@ export default function Studio() {
     setFormats(e.currentTarget);
   }
   async function download(format) {
+    await settle();
     if (dirty && !await save()) return;
     setNote({ text: 'Preparing your download' });
     try { await saveZip(zipUrl(project.name, format)); setNote(null); setAsk({ id: Math.random(), why: 'download', name: project.name }); getMe().then(setMe).catch(() => {}); }
     catch (e) { setNote(null); fail(e); }
   }
 
+  const tabItems = [...(project && docs && editor && !project.locked ? [['edit', 'Edit', Pencil]] : []), ...VIEWS.filter(([v]) => v !== 'diff' || project?.match[1440] !== undefined)];
   const ready = project && docs, cssLocked = ready && project.locked && file === 'css';
   useEffect(() => {
-    if (!ready) { editor.current = null; return; }
-    editor.current ||= CodeMirror(host_.current, { lineNumbers: true, lineWrapping: true, tabSize: 2, extraKeys: { 'Ctrl-S': () => saveRef.current(), 'Cmd-S': () => saveRef.current() } });
-    if (editor.current.getDoc() !== docs[file]) editor.current.swapDoc(docs[file]);
-    editor.current.setOption('readOnly', !!project.locked);
-    editor.current.refresh();
+    if (!ready) { editor_.current = null; return; }
+    editor_.current ||= CodeMirror(host_.current, { lineNumbers: true, lineWrapping: true, tabSize: 2, extraKeys: { 'Ctrl-S': () => saveRef.current(), 'Cmd-S': () => saveRef.current() } });
+    if (editor_.current.getDoc() !== docs[file]) editor_.current.swapDoc(docs[file]);
+    editor_.current.setOption('readOnly', !!project.locked);
+    editor_.current.refresh();
   }, [ready, docs, file, project]);
+  useEffect(() => { if (view !== 'edit' && editor_.current) editor_.current.refresh(); }, [view]);
   useEffect(() => { const f = e => { if (dirty) e.preventDefault(); }; addEventListener('beforeunload', f); return () => removeEventListener('beforeunload', f); }, [dirty]);
 
   return (
@@ -182,7 +207,7 @@ export default function Studio() {
           {projects.length > 0 && (
             <div className="relative min-w-0 border-l border-line pl-4">
               <select aria-label="Converted pages" value={project?.name || ''} className="h-10 w-full max-w-56 cursor-pointer appearance-none truncate rounded-xl bg-transparent pr-8 pl-2 text-sm font-medium text-muted hover:bg-white/5 hover:text-ink"
-                onChange={e => { const p = projects.find(x => x.name === e.target.value); if (p && (!dirty || confirm(LOSE()))) { setNote(null); open(p).catch(err => setNote({ error: true, text: err.message })); } }}>
+                onChange={async e => { const p = projects.find(x => x.name === e.target.value); if (p && (!dirty || confirm(LOSE()))) { await settle(); edited.current = false; setNote(null); open(p).catch(err => setNote({ error: true, text: err.message })); } }}>
                 <option value="" disabled>Converted pages</option>
                 {projects.map(p => <option key={p.name} value={p.name} translate="no">{p.title || p.name}</option>)}
               </select>
@@ -192,7 +217,7 @@ export default function Studio() {
         </div>
         {ready && (
           <div className="max-xl:order-last max-xl:w-full">
-            <DeviceTabs value={width} onChange={setWidth} moving={moving} match={project.match} items={WIDTHS.filter(([w]) => pictured(project, w) || view === 'rebuilt')} />
+            <DeviceTabs value={width} onChange={setWidth} moving={moving} match={project.match} items={WIDTHS.filter(([w]) => pictured(project, w) || view === 'rebuilt' || view === 'edit')} />
           </div>
         )}
         {ready && (
@@ -219,9 +244,15 @@ export default function Studio() {
       {!ready && !failed && <main className="grid flex-1 place-items-center"><Waiting text="Opening the design" /></main>}
       {ready && (
         <main className="grid min-h-0 flex-1 grid-rows-[70vh_70vh] lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-1">
-          <section aria-label="Preview" className="flex min-h-0 min-w-0 flex-col">
+          {view === 'edit' && (
+            <Suspense fallback={<section className="grid place-items-center lg:col-span-2"><Waiting text="Opening the editor" /></section>}>
+              <Editor key={project.name} project={project} width={width} onEdited={marked} register={fn => { flush.current = fn; }}
+                header={<LineTabs label="What to show" value={view} onChange={changeView} items={tabItems} moving={moving} />} />
+            </Suspense>
+          )}
+          {view !== 'edit' && <section aria-label="Preview" className="flex min-h-0 min-w-0 flex-col">
             <div className="flex h-12 items-center border-b border-line">
-              <LineTabs label="What to show" value={view} onChange={v => { setView(v); if (v !== 'rebuilt' && !pictured(project, width)) setWidth(1440); }} items={VIEWS.filter(([v]) => v !== 'diff' || project.match[1440] !== undefined)} moving={moving} />
+              <LineTabs label="What to show" value={view} onChange={changeView} items={tabItems} moving={moving} />
               <span className="ml-auto px-4 text-xs text-muted tabular-nums max-sm:hidden">{`${width}px wide`}</span>
             </div>
             <Preview project={project} docs={docs} version={version} width={width} view={view} />
@@ -230,8 +261,8 @@ export default function Studio() {
               {project.scroll && <span><span className="font-semibold tabular-nums">{`${project.scroll.match}%`}</span>{' while scrolling'}</span>}
               <a href={`${project.base}report.html`} target="_blank" rel="noreferrer" className="ml-auto underline underline-offset-4">Full report</a>
             </div>
-          </section>
-          <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col border-line max-lg:border-t lg:border-l">
+          </section>}
+          <section aria-label="Code" className={cn('flex min-h-0 min-w-0 flex-col border-line max-lg:border-t lg:border-l', view === 'edit' && 'hidden')}>
             <div className="flex h-12 items-center border-b border-line">
               <LineTabs label="File" value={file} onChange={setFile} items={FILES} moving={moving} locked={project.locked ? 'css' : null} />
               {dirty && <span className="ml-auto flex items-center gap-2 px-4 text-xs text-green"><span className="size-1.5 rounded-full bg-green" />Not saved yet</span>}

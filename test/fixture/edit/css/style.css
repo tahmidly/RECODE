@@ -1,0 +1,10 @@
+body { margin: 0; font: 16px/1.5 sans-serif; color: #111; background: #fff; }
+.top { display: flex; gap: 24px; padding: 16px 24px; background: #eef; }
+.hero { font-size: 48px; margin: 24px; }
+.lead { margin: 0 24px; }
+.fixed { height: 90px; overflow: hidden; margin: 16px 24px; background: #fed; }
+.fixed-title { margin: 8px; }
+.cta { padding: 8px 16px; }
+.card { margin: 8px 24px; padding: 8px; border: 1px solid #ccc; }
+.chart { display: block; margin: 8px 24px; }
+footer { padding: 24px; }

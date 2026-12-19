@@ -26,7 +26,7 @@ function visit(node, see, up = []) {
   see(node, up);
   for (const [k, v] of Object.entries(node)) if (k !== 'type') for (const c of Array.isArray(v) ? v : [v]) if (c && typeof c === 'object') visit(c, see, [...up, node]);
 }
-const PROPS = ['aria-label', 'placeholder', 'title', 'alt', 'label', 'text', 'note', 'heading'], SAYS = ['setError', 'setLine', 'confirm', 'refuse', 'log', 'Error', 't'];
+const PROPS = ['aria-label', 'placeholder', 'title', 'alt', 'label', 'text', 'note', 'heading'], SAYS = ['setError', 'setLine', 'confirm', 'refuse', 'log', 'Error', 'EditError', 't'];
 function script(file) {
   const src = read(file), where = file.split('/').at(-1), ast = parseAst(src, { lang: 'jsx' }, file);
   visit(ast, (n, up) => {
@@ -37,15 +37,17 @@ function script(file) {
     else if (n.type === 'JSXExpressionContainer' && up.at(-1).type !== 'JSXAttribute') put(text(n.expression, src));
     else if (n.type === 'JSXAttribute' && PROPS.includes(n.name.name) && n.value) put(n.value.type === 'Literal' ? [n.value.value] : text(n.value.expression, src));
     else if (n.type === 'Property' && ['text', 'textContent', 'error'].includes(n.key.name)) put(text(n.value, src));
-    else if (n.type === 'CallExpression' || n.type === 'NewExpression') { const name = n.callee.object?.name === 'console' ? '' : n.callee.name || n.callee.property?.name; if (SAYS.includes(name)) put(n.arguments.flatMap(a => text(a, src)).filter(s => !/^(signin|upgrade|blocked)$/.test(s))); }
+    else if (n.type === 'CallExpression' || n.type === 'NewExpression') { const name = n.callee.object?.name === 'console' ? '' : n.callee.name || n.callee.property?.name; if (SAYS.includes(name)) put(n.arguments.flatMap(a => text(a, src)).filter(s => !/^(signin|upgrade|blocked|edits|stale|untouched|risk)$/.test(s))); }
     // Lists of names: const PLANS = [['free', 'Free', ...]] and const STATUS = { waiting: 'Waiting' }
     else if (n.type === 'VariableDeclarator' && /^[A-Z_]{3,}$/.test(n.id.name || '') && n.init) visit(n.init, l => { if (l.type === 'Literal' && typeof l.value === 'string' && /^([A-Z1-9][\w ,.'-]*|[A-Z].*[.?])$/.test(l.value)) add(l.value, where); });
   });
 }
 // report.js and the two export converters write files for developers, not texts people read in RECODE. emails.js is English only.
 for (const f of fs.readdirSync(new URL('../src', import.meta.url))) if (f.endsWith('.js') && !['report.js', 'capture-worker.js', 'nextjs.js', 'tailwind.js', 'emails.js'].includes(f)) script(`src/${f}`);
+// The editor: the texts of its server side and of its screens. clean.js and frame.js have none.
+for (const f of fs.readdirSync(new URL('../src/edit', import.meta.url))) if (f.endsWith('.js') && f !== 'clean.js') script(`src/edit/${f}`);
 // Admin.jsx is the admin panel: English only, and only the owners see it.
-for (const dir of ['web/src', 'web/src/lib']) for (const f of fs.readdirSync(new URL(`../${dir}`, import.meta.url))) if (/\.jsx?$/.test(f) && f !== 'Admin.jsx') script(`${dir}/${f}`);
+for (const dir of ['web/src', 'web/src/lib', 'web/src/studio']) for (const f of fs.readdirSync(new URL(`../${dir}`, import.meta.url))) if (/\.jsx?$/.test(f) && f !== 'Admin.jsx') script(`${dir}/${f}`);
 // The landing page: its own texts, then what its script writes
 const page = read('web/public/landing/index.html').replace(/<!--[\s\S]*?-->|<(script|style|svg)\b[\s\S]*?<\/\1>/g, '').replace(/<(\w+)\b[^>]*translate="no"[^>]*>[\s\S]*?<\/\1>/g, '');
 for (const m of page.matchAll(/>([^<>]+)</g)) add(m[1], 'landing/index.html');
